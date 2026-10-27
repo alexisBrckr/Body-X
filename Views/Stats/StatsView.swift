@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 struct StatsView: View {
     @EnvironmentObject var vm: EncounterViewModel
@@ -23,6 +22,36 @@ struct StatsView: View {
         let value = mode == .global ? vm.topCity : vm.topCity(for: selectedType)
         guard value != "—" else { return value }
         return privacyMode ? L10n.text("Lieu masqué", "Hidden location") : value
+    }
+
+    private var averageRatingValue: String {
+        mode == .global ? vm.averageRatingString : vm.averageRatingString(for: selectedType)
+    }
+
+    private func displayedRatingValues(for distribution: [Double: Int]) -> [Double] {
+        RatingScale.descendingValues.filter { value in
+            if value.truncatingRemainder(dividingBy: 1) == 0 {
+                return value >= 1
+            }
+
+            return (distribution[value] ?? 0) > 0
+        }
+    }
+
+    private var visibleTypes: [EncounterType] {
+        mode == .global ? EncounterType.allCases : [selectedType]
+    }
+
+    private var monthlyPoints: [EncounterViewModel.MonthlyPoint] {
+        vm.monthlySeries(type: mode == .global ? nil : selectedType)
+    }
+
+    private var dailyActivityPoints: [EncounterViewModel.DailyActivityPoint] {
+        vm.dailyActivity(lastWeeks: 12, type: mode == .global ? nil : selectedType)
+    }
+
+    private var uniquePeopleLabel: String {
+        L10n.text("Personnes uniques", "Unique people")
     }
 
     var body: some View {
@@ -61,20 +90,38 @@ struct StatsView: View {
                 // MARK: - KPIs
                 Section {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        KPICard(icon: mode == .global ? "person.2.fill" : selectedType.icon, color: .themeAccent, value: mode == .global ? "\(vm.totalCount)" : "\(vm.count(for: selectedType))", label: mode == .global ? "Total" : selectedType.localizedName)
+                        KPICard(
+                            icon: mode == .global ? "person.2.fill" : selectedType.icon,
+                            color: .themeAccent,
+                            value: mode == .global ? "\(vm.uniquePeopleCount)" : "\(vm.count(for: selectedType))",
+                            label: mode == .global ? "Total" : selectedType.localizedName,
+                            detail: mode == .global ? nil : uniquePeopleLabel
+                        )
                         KPICard(icon: "calendar", color: .blue, value: mode == .global ? "\(vm.thisYearCount)" : "\(vm.thisYearCount(for: selectedType))", label: L10n.text("Cette année", "This year"))
-                        KPICard(icon: "star.fill", color: .yellow, value: mode == .global ? vm.averageRatingString : vm.averageRatingString(for: selectedType), label: L10n.text("Note moy.", "Avg. rating"))
+                        KPICard(icon: "star.fill", color: .yellow, value: averageRatingValue, label: L10n.text("Note moy.", "Avg. rating"))
                         KPICard(icon: "mappin.circle.fill", color: .green, value: topCityValue, label: L10n.text("Ville #1", "Top city"))
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 }
+                // MARK: - Monthly trend
+                Section(header: Text(L10n.text("Évolution", "Trend"))) {
+                    MonthlyEvolutionChartView(points: monthlyPoints, visibleTypes: visibleTypes)
+                        .padding(.vertical, 6)
+                }
+
+                // MARK: - Activity heatmap
+                Section(header: Text(L10n.text("Activité", "Activity"))) {
+                    ActivityHeatmapView(points: dailyActivityPoints)
+                        .padding(.vertical, 6)
+                }
+
                 // MARK: - Rating Distribution
                 Section(header: Text(L10n.text("Distribution des notes", "Rating distribution"))) {
                     VStack(spacing: 10) {
                         let distribution = mode == .global ? vm.ratingDistribution : vm.ratingDistribution(for: selectedType)
-                        ForEach(RatingScale.descendingValues, id: \.self) { star in
+                        ForEach(displayedRatingValues(for: distribution), id: \.self) { star in
                             let count = distribution[star] ?? 0
                             let max   = distribution.values.max() ?? 1
                             HStack(spacing: 10) {
@@ -124,37 +171,5 @@ struct StatsView: View {
             .listStyle(.insetGrouped)
             .navigationTitle(L10n.text("Statistiques", "Statistics"))
         }
-    }
-}
-
-// MARK: - KPI Card
-struct KPICard: View {
-    let icon: String
-    let color: Color
-    let value: String
-    let label: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 18))
-                .foregroundColor(color)
-            Text(value)
-                .font(.system(size: 22, weight: .bold, design: .rounded))
-                .foregroundColor(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.themeSurface)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.themeSilver.opacity(0.25), lineWidth: 1)
-        )
-        .cornerRadius(16)
     }
 }

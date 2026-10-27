@@ -47,7 +47,7 @@ struct ContentView: View {
     @AppStorage("settings.biometricLock") private var biometricLock: Bool = false
     @AppStorage("settings.authenticationMethod") private var authenticationMethodRaw: String = AppAuthenticationMethod.biometry.rawValue
     @AppStorage("settings.autolockSeconds") private var autoLockSeconds: Int = 0
-    @AppStorage("settings.privacyShield") private var privacyShield: Bool = true
+    @AppStorage("settings.privacyShield") private var privacyShield: Bool = false
     @AppStorage("settings.language") private var languageRaw: String = AppLanguage.french.rawValue
     @Environment(\.scenePhase) private var scenePhase
     @State private var isUnlocked: Bool = true
@@ -93,6 +93,18 @@ struct ContentView: View {
             .tint(.themeAccent)
             .id(languageRaw)
 
+            if vm.loadingState.preventsWrites {
+                DataRecoveryView(
+                    state: vm.loadingState,
+                    message: vm.storageErrorMessage ?? L10n.text(
+                        "Les données locales nécessitent une vérification.",
+                        "Local data requires verification."
+                    ),
+                    retry: vm.retryLoading,
+                    restorePreviousBackup: vm.restoreAutomaticRecoveryBackup
+                )
+            }
+
             if privacyShield && isPrivacyShieldVisible {
                 privacyShieldOverlay
             }
@@ -107,7 +119,7 @@ struct ContentView: View {
                 lockApp()
             }
         }
-        .onChange(of: scenePhase) { phase in
+        .onChange(of: scenePhase) { _, phase in
             if phase == .inactive || phase == .background {
                 if privacyShield {
                     isPrivacyShieldVisible = true
@@ -139,7 +151,7 @@ struct ContentView: View {
                 }
             }
         }
-        .onChange(of: biometricLock) { enabled in
+        .onChange(of: biometricLock) { _, enabled in
             if !enabled { isUnlocked = true }
             if enabled {
                 isUnlocked = true
@@ -150,7 +162,7 @@ struct ContentView: View {
         } message: {
             Text(authenticationErrorMessage)
         }
-        .onChange(of: privacyShield) { enabled in
+        .onChange(of: privacyShield) { _, enabled in
             if !enabled {
                 isPrivacyShieldVisible = false
             }

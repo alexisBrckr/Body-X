@@ -1,0 +1,7 @@
+FirebaseRulesTests/node_modules/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+storage-debug.log
+functions/node_modules/
+functions/lib/

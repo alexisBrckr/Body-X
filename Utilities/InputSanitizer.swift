@@ -23,7 +23,11 @@ enum InputSanitizer {
     }
 
     static func cleanEmoji(_ raw: String) -> String {
-        let cleaned = cleanSingleLine(raw, maxLength: 8)
-        return String(cleaned.prefix(2))
+        let sanitizedScalars = raw.unicodeScalars.filter {
+            !CharacterSet.controlCharacters.contains($0)
+        }
+        let cleaned = String(String.UnicodeScalarView(sanitizedScalars))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.first.map(String.init) ?? ""
     }
 }

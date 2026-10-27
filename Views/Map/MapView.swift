@@ -5,18 +5,36 @@ import MapKit
 struct EncounterAnnotation: Identifiable {
     let id: UUID
     let coordinate: CLLocationCoordinate2D
-    let encounter: Encounter
+    let encounters: [Encounter]
+    let latestEncounter: Encounter
+
+    func count(for type: EncounterType) -> Int {
+        encounters.filter { $0.hasType(type) }.count
+    }
+}
+
+private struct EncounterCoordinateKey: Hashable {
+    let latitude: Int
+    let longitude: Int
+
+    init(_ coordinate: CLLocationCoordinate2D) {
+        latitude = Int((coordinate.latitude * 100_000).rounded())
+        longitude = Int((coordinate.longitude * 100_000).rounded())
+    }
 }
 
 struct EncounterMapView: View {
     @EnvironmentObject var vm: EncounterViewModel
     @AppStorage("settings.privacyMode") private var privacyMode = false
-    @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 46.5, longitude: 2.3),
-        span: MKCoordinateSpan(latitudeDelta: 8, longitudeDelta: 8)
+    @State private var position: MapCameraPosition = .region(
+        MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 46.5, longitude: 2.3),
+            span: MKCoordinateSpan(latitudeDelta: 8, longitudeDelta: 8)
+        )
     )
-    @State private var selectedPin: Encounter?
+    @State private var selectedPinID: UUID?
     @State private var detailEncounter: Encounter?
+    @State private var selectedLocationGroup: EncounterAnnotation?
     @State private var mapDisplayStyle: MapDisplayStyle = .standard
     @State private var selectedTypeFilter: MapTypeFilter = .all
 
@@ -78,23 +96,31 @@ struct EncounterMapView: View {
 
         func includes(_ encounter: Encounter) -> Bool {
             guard let type else { return true }
-            return (encounter.type ?? .body) == type
+            return encounter.hasType(type)
         }
     }
 
     var annotations: [EncounterAnnotation] {
-        vm.mappableEncounters.filter { selectedTypeFilter.includes($0) }.compactMap { e in
-            guard let coord = e.coordinate else { return nil }
-            return EncounterAnnotation(id: e.id, coordinate: coord, encounter: e)
+        let filteredEncounters = vm.mappableEncounters.filter { selectedTypeFilter.includes($0) }
+        var groupedEncounters: [EncounterCoordinateKey: [Encounter]] = [:]
+        for encounter in filteredEncounters {
+            guard let coordinate = encounter.coordinate else { continue }
+            groupedEncounters[EncounterCoordinateKey(coordinate), default: []].append(encounter)
         }
-    }
 
-    private func displayName(for encounter: Encounter) -> String {
-        privacyMode ? L10n.text("Personne masquée", "Hidden person") : encounter.firstName
-    }
+        return groupedEncounters.values.compactMap { encounters in
+            let sortedEncounters = encounters.sorted { $0.date > $1.date }
+            guard let latestEncounter = sortedEncounters.first,
+                  let coordinate = latestEncounter.coordinate else { return nil }
 
-    private func cityText(for encounter: Encounter) -> String {
-        privacyMode ? L10n.text("Lieu masqué", "Hidden location") : encounter.city
+            return EncounterAnnotation(
+                id: latestEncounter.id,
+                coordinate: coordinate,
+                encounters: sortedEncounters,
+                latestEncounter: latestEncounter
+            )
+        }
+        .sorted { $0.latestEncounter.date > $1.latestEncounter.date }
     }
 
     var body: some View {
@@ -111,36 +137,27 @@ struct EncounterMapView: View {
                 .padding(.top, 12)
 
                 // Bottom card
-                if let encounter = selectedPin {
-                    pinDetailCard(encounter: encounter)
+                if let annotation = selectedAnnotation {
+                    pinDetailCard(annotation: annotation)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .padding(.bottom, 8)
                 }
             }
-            .navigationTitle(L10n.text("Carte", "Map"))
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear { fitRegionToAnnotations() }
-            .onChange(of: vm.mappableEncounters.count) { _ in
+            .onChange(of: vm.mappableEncounters.count) {
                 clearSelectedPinIfHidden()
                 fitRegionToAnnotations()
             }
-            .onChange(of: selectedTypeFilter) { _ in
-                selectedPin = nil
+            .onChange(of: selectedTypeFilter) {
+                selectedPinID = nil
                 fitRegionToAnnotations()
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Text(L10n.text("\(annotations.count) pins", "\(annotations.count) pins"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.themeAccent)
-                        .foregroundColor(.white)
-                        .clipShape(Capsule())
-                }
             }
             .sheet(item: $detailEncounter) { encounter in
                 EncounterDetailView(encounter: encounter)
+            }
+            .sheet(item: $selectedLocationGroup) { annotation in
+                MapLocationEncountersView(annotation: annotation)
             }
         }
     }
@@ -181,31 +198,22 @@ struct EncounterMapView: View {
         .foregroundColor(.primary)
     }
 
-    @ViewBuilder
     private var mapContent: some View {
-        if #available(iOS 17.0, *) {
-            swiftUIMap
-                .mapStyle(mapDisplayStyle == .satellite ? .imagery : .standard)
-        } else if mapDisplayStyle == .satellite {
-            LegacyEncounterMapView(
-                region: $region,
-                annotations: annotations,
-                selectedPin: $selectedPin
-            )
-        } else {
-            swiftUIMap
-        }
+        swiftUIMap
+            .mapStyle(mapDisplayStyle == .satellite ? .imagery : .standard)
     }
 
     private var swiftUIMap: some View {
-        Map(coordinateRegion: $region, annotationItems: annotations) { pin in
-            MapAnnotation(coordinate: pin.coordinate) {
-                pinView(for: pin.encounter)
-                    .onTapGesture {
-                        withAnimation(.spring()) {
-                            selectedPin = pin.encounter
+        Map(position: $position) {
+            ForEach(annotations) { pin in
+                Annotation("", coordinate: pin.coordinate) {
+                    pinView(for: pin)
+                        .onTapGesture {
+                            withAnimation(.spring()) {
+                                selectedPinID = pin.id
+                            }
                         }
-                    }
+                }
             }
         }
     }
@@ -224,29 +232,42 @@ struct EncounterMapView: View {
     }
 
     // MARK: - Pin View
-    @ViewBuilder
-    private func pinView(for encounter: Encounter) -> some View {
-        AvatarView(
-            initials: encounter.initials,
-            gender: encounter.gender,
-            encounterType: encounter.type ?? .body,
-            photoDataBase64: encounter.photoDataBase64,
-            customEmoji: encounter.customEmoji,
-            customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
-            size: 36
-        )
+    private func pinView(for annotation: EncounterAnnotation) -> some View {
+        let encounter = annotation.latestEncounter
+
+        return AvatarView(
+                initials: encounter.initials,
+                gender: encounter.gender,
+                encounterType: annotation.encounters.count == 1 ? encounter.primaryType : nil,
+                photoDataBase64: encounter.photoDataBase64,
+                customEmoji: encounter.customEmoji,
+                customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
+                size: 36
+            )
+        .overlay(alignment: .topTrailing) {
+            if annotation.encounters.count > 1 {
+                Text("\(annotation.encounters.count)")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .background(Color.themeAccent, in: Circle())
+                    .offset(x: 7, y: -7)
+            }
+        }
         .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-        .scaleEffect(selectedPin?.id == encounter.id ? 1.2 : 1.0)
-        .animation(.spring(response: 0.3), value: selectedPin?.id)
+        .scaleEffect(selectedPinID == annotation.id ? 1.2 : 1.0)
+        .animation(.spring(response: 0.3), value: selectedPinID)
     }
 
     // MARK: - Bottom Card
-    private func pinDetailCard(encounter: Encounter) -> some View {
-        HStack(spacing: 12) {
+    private func pinDetailCard(annotation: EncounterAnnotation) -> some View {
+        let encounter = annotation.latestEncounter
+
+        return HStack(spacing: 12) {
             AvatarView(
                 initials: encounter.initials,
                 gender: encounter.gender,
-                encounterType: encounter.type ?? .body,
+                encounterType: annotation.encounters.count == 1 ? encounter.primaryType : nil,
                 photoDataBase64: encounter.photoDataBase64,
                 customEmoji: encounter.customEmoji,
                 customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
@@ -254,20 +275,30 @@ struct EncounterMapView: View {
             )
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(displayName(for: encounter))
+                Text(locationTitle(for: encounter))
                     .font(.system(size: 15, weight: .semibold))
-                Text("\(cityText(for: encounter)) · \(encounter.formattedDate)")
+                Text(L10n.encounterCount(annotation.encounters.count))
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
-                if encounter.rating > 0 {
-                    StarRatingView(rating: encounter.rating, size: 12)
+                HStack(spacing: 8) {
+                    ForEach(EncounterType.allCases, id: \.self) { type in
+                        let count = annotation.count(for: type)
+                        if count > 0 {
+                            Text("\(type.emoji) \(count)")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                    }
                 }
             }
 
             Spacer()
 
             Button {
-                detailEncounter = encounter
+                if annotation.encounters.count == 1 {
+                    detailEncounter = encounter
+                } else {
+                    selectedLocationGroup = annotation
+                }
             } label: {
                 Image(systemName: "arrow.right.circle.fill")
                     .font(.system(size: 28))
@@ -277,6 +308,23 @@ struct EncounterMapView: View {
         .padding(16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal)
+    }
+
+    private var selectedAnnotation: EncounterAnnotation? {
+        guard let selectedPinID else { return nil }
+        return annotations.first { $0.id == selectedPinID }
+    }
+
+    private func locationTitle(for encounter: Encounter) -> String {
+        if privacyMode {
+            return L10n.text("Lieu masqué", "Hidden location")
+        }
+
+        let place = encounter.precisePlace.trimmingCharacters(in: .whitespacesAndNewlines)
+        let city = encounter.city.trimmingCharacters(in: .whitespacesAndNewlines)
+        if place.isEmpty { return city }
+        if city.isEmpty { return place }
+        return "\(place) · \(city)"
     }
 
     private func fitRegionToAnnotations() {
@@ -305,156 +353,73 @@ struct EncounterMapView: View {
         )
 
         withAnimation(.easeInOut(duration: 0.35)) {
-            region = MKCoordinateRegion(center: center, span: span)
+            position = .region(MKCoordinateRegion(center: center, span: span))
         }
     }
 
     private func clearSelectedPinIfHidden() {
-        guard let selectedPin else { return }
-        if !selectedTypeFilter.includes(selectedPin) || !vm.mappableEncounters.contains(where: { $0.id == selectedPin.id }) {
-            self.selectedPin = nil
+        guard let selectedPinID else { return }
+        if !annotations.contains(where: { $0.id == selectedPinID }) {
+            self.selectedPinID = nil
         }
     }
 }
 
-@MainActor
-private struct LegacyEncounterMapView: UIViewRepresentable {
-    @Binding var region: MKCoordinateRegion
-    let annotations: [EncounterAnnotation]
-    @Binding var selectedPin: Encounter?
+private struct MapLocationEncountersView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedEncounter: Encounter?
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
+    let annotation: EncounterAnnotation
 
-    func makeUIView(context: Context) -> MKMapView {
-        let mapView = MKMapView(frame: .zero)
-        mapView.delegate = context.coordinator
-        mapView.mapType = .satellite
-        mapView.setRegion(region, animated: false)
-        return mapView
-    }
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 12) {
+                        ForEach(EncounterType.allCases, id: \.self) { type in
+                            let count = annotation.count(for: type)
+                            if count > 0 {
+                                VStack(spacing: 4) {
+                                    Text(type.emoji)
+                                    Text("\(count) \(shortTitle(for: type))")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
 
-    func updateUIView(_ mapView: MKMapView, context: Context) {
-        context.coordinator.parent = self
-        mapView.mapType = .satellite
-
-        if mapView.region.isMeaningfullyDifferent(from: region) {
-            mapView.setRegion(region, animated: false)
-        }
-
-        let legacyAnnotations = annotations.map(LegacyEncounterAnnotation.init)
-        mapView.removeAnnotations(mapView.annotations)
-        mapView.addAnnotations(legacyAnnotations)
-    }
-
-    final class Coordinator: NSObject, MKMapViewDelegate {
-        var parent: LegacyEncounterMapView
-
-        init(_ parent: LegacyEncounterMapView) {
-            self.parent = parent
-        }
-
-        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            parent.region = mapView.region
-        }
-
-        func mapView(_ mapView: MKMapView, didSelect view: MKAnnotationView) {
-            guard let annotation = view.annotation as? LegacyEncounterAnnotation else { return }
-            withAnimation(.spring()) {
-                parent.selectedPin = annotation.encounter
+                Section(L10n.text("Rencontres à cet endroit", "Encounters at this location")) {
+                    ForEach(annotation.encounters) { encounter in
+                        Button {
+                            selectedEncounter = encounter
+                        } label: {
+                            EncounterRowView(encounter: encounter)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .navigationTitle(L10n.encounterCount(annotation.encounters.count))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Fermer", "Close")) { dismiss() }
+                }
+            }
+            .sheet(item: $selectedEncounter) { encounter in
+                EncounterDetailView(encounter: encounter)
             }
         }
+    }
 
-        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            guard let annotation = annotation as? LegacyEncounterAnnotation else { return nil }
-
-            let identifier = "EncounterAvatarAnnotation"
-            let annotationView = mapView.dequeueReusableAnnotationView(
-                withIdentifier: identifier
-            ) as? LegacyAvatarAnnotationView ?? LegacyAvatarAnnotationView(
-                annotation: annotation,
-                reuseIdentifier: identifier
-            )
-
-            annotationView.annotation = annotation
-            annotationView.canShowCallout = false
-            annotationView.configure(
-                with: annotation.encounter,
-                isSelected: parent.selectedPin?.id == annotation.encounter.id
-            )
-            return annotationView
+    private func shortTitle(for type: EncounterType) -> String {
+        switch type {
+        case .body: return "Body"
+        case .preli: return "Preli"
+        case .kiss: return "Kiss"
         }
-    }
-}
-
-@MainActor
-private final class LegacyAvatarAnnotationView: MKAnnotationView {
-    private let hostingController = UIHostingController(rootView: AnyView(EmptyView()))
-    private let contentSize = CGSize(width: 52, height: 52)
-
-    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
-        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        bounds = CGRect(origin: .zero, size: contentSize)
-        centerOffset = CGPoint(x: 0, y: -contentSize.height / 2)
-        canShowCallout = false
-
-        hostingController.view.backgroundColor = .clear
-        hostingController.view.frame = bounds
-        addSubview(hostingController.view)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        hostingController.view.frame = bounds
-    }
-
-    override func setSelected(_ selected: Bool, animated: Bool) {
-        super.setSelected(selected, animated: animated)
-        guard let annotation = annotation as? LegacyEncounterAnnotation else { return }
-        configure(with: annotation.encounter, isSelected: selected)
-    }
-
-    func configure(with encounter: Encounter, isSelected: Bool) {
-        hostingController.rootView = AnyView(
-            ZStack {
-                AvatarView(
-                    initials: encounter.initials,
-                    gender: encounter.gender,
-                    encounterType: encounter.type ?? .body,
-                    photoDataBase64: encounter.photoDataBase64,
-                    customEmoji: encounter.customEmoji,
-                    customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
-                    size: 36
-                )
-                .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-                .scaleEffect(isSelected ? 1.2 : 1.0)
-            }
-            .frame(width: contentSize.width, height: contentSize.height)
-        )
-    }
-}
-
-private final class LegacyEncounterAnnotation: NSObject, MKAnnotation {
-    let encounter: Encounter
-    dynamic var coordinate: CLLocationCoordinate2D
-    var title: String? { "Rencontre" }
-
-    init(_ annotation: EncounterAnnotation) {
-        self.encounter = annotation.encounter
-        self.coordinate = annotation.coordinate
-    }
-}
-
-private extension MKCoordinateRegion {
-    func isMeaningfullyDifferent(from other: MKCoordinateRegion) -> Bool {
-        abs(center.latitude - other.center.latitude) > 0.0001 ||
-            abs(center.longitude - other.center.longitude) > 0.0001 ||
-            abs(span.latitudeDelta - other.span.latitudeDelta) > 0.0001 ||
-            abs(span.longitudeDelta - other.span.longitudeDelta) > 0.0001
     }
 }

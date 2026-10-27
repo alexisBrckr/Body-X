@@ -54,7 +54,7 @@ struct PersonHistoryView: View {
 
     private var typeCounts: [(EncounterType, Int)] {
         EncounterType.allCases.compactMap { type in
-            let count = history.filter { ($0.type ?? .body) == type }.count
+            let count = history.filter { $0.hasType(type) }.count
             return count > 0 ? (type, count) : nil
         }
     }
@@ -299,7 +299,7 @@ private struct PersonProfileHeaderView: View {
             AvatarView(
                 initials: encounter.initials,
                 gender: encounter.gender,
-                encounterType: encounter.type ?? .body,
+                encounterType: encounter.primaryType,
                 photoDataBase64: encounter.photoDataBase64,
                 customEmoji: encounter.customEmoji,
                 customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
@@ -473,12 +473,11 @@ private struct PersonTimelineRow: View {
 
                     Spacer()
 
-                    if let type = encounter.type {
-                        Text("\(type.emoji) \(type.localizedName)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
+                    Text(encounter.encounterTypes.map { "\($0.emoji) \($0.localizedName)" }.joined(separator: " + "))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
 
                 HStack(spacing: 8) {

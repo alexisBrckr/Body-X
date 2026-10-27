@@ -12,29 +12,35 @@ struct EncounterDetailView: View {
     @State private var showDeleteAlert = false
     @State private var showPersonHistory = false
 
+    private var currentEncounter: Encounter {
+        vm.encounters.first { $0.id == encounter.id } ?? encounter
+    }
+
     private var displayName: String {
-        privacyMode ? L10n.text("Personne masquée", "Hidden person") : encounter.firstName
+        privacyMode ? L10n.text("Personne masquée", "Hidden person") : currentEncounter.firstName
     }
 
     private var cityText: String {
-        guard !encounter.city.isEmpty else { return "" }
-        return privacyMode ? L10n.text("Lieu masqué", "Hidden location") : encounter.city
+        guard !currentEncounter.city.isEmpty else { return "" }
+        return privacyMode ? L10n.text("Lieu masqué", "Hidden location") : currentEncounter.city
     }
 
     private var heroSubtitle: String {
-        let parts = [encounter.formattedDate, cityText].filter { !$0.isEmpty }
+        let parts = [currentEncounter.formattedDate, cityText].filter { !$0.isEmpty }
         return parts.joined(separator: " · ")
     }
 
     private var precisePlaceText: String {
-        privacyMode ? L10n.text("Lieu précis masqué", "Precise location hidden") : encounter.precisePlace
+        privacyMode ? L10n.text("Lieu précis masqué", "Precise location hidden") : currentEncounter.precisePlace
     }
 
     private var hasHiddenPrivateDetails: Bool {
-        privacyMode && (!encounter.tags.isEmpty || !encounter.greenFlags.isEmpty || !encounter.redFlags.isEmpty)
+        privacyMode && (!currentEncounter.tags.isEmpty || !currentEncounter.greenFlags.isEmpty || !currentEncounter.redFlags.isEmpty)
     }
 
     var body: some View {
+        let encounter = currentEncounter
+
         NavigationStack {
             List {
                 // MARK: Hero
@@ -43,7 +49,7 @@ struct EncounterDetailView: View {
                         AvatarView(
                             initials: encounter.initials,
                             gender: encounter.gender,
-                            encounterType: encounter.type ?? .body,
+                            encounterType: encounter.primaryType,
                             photoDataBase64: encounter.photoDataBase64,
                             customEmoji: encounter.customEmoji,
                             customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
@@ -55,8 +61,10 @@ struct EncounterDetailView: View {
                             Text(heroSubtitle)
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
-                            HStack(spacing: 6) {
-                                TypeChip(type: encounter.type ?? .body)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), alignment: .leading)], alignment: .leading, spacing: 6) {
+                                ForEach(encounter.encounterTypes, id: \.self) { type in
+                                    TypeChip(type: type)
+                                }
                                 if let ctx = encounter.context {
                                     DetailChip(text: ctx.localizedName, icon: ctx.icon)
                                 }

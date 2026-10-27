@@ -3,27 +3,28 @@ import UIKit
 import AVFoundation
 import LocalAuthentication
 import Photos
+import UniformTypeIdentifiers
 
 struct ProfileView: View {
     @EnvironmentObject var vm: EncounterViewModel
 
-    @AppStorage("profile.firstName") private var firstName: String = ""
-    @AppStorage("profile.birthDate") private var birthDateTimestamp: Double = Date().addingTimeInterval(-25 * 365.25 * 24 * 60 * 60).timeIntervalSince1970
-    @AppStorage("profile.gender") private var gender: String = "Non précisé"
-    @AppStorage("profile.city") private var city: String = ""
-    @AppStorage("profile.bio") private var bio: String = ""
-    @AppStorage("profile.imageBase64") private var imageBase64: String = ""
-    @AppStorage("profile.customEmoji") private var customEmoji: String = ""
-    @AppStorage("profile.customEmojiBgHex") private var customEmojiBgHex: String = "#C084FC"
+    @AppStorage("profile.firstName") var firstName: String = ""
+    @AppStorage("profile.birthDate") var birthDateTimestamp: Double = Date().addingTimeInterval(-25 * 365.25 * 24 * 60 * 60).timeIntervalSince1970
+    @AppStorage("profile.gender") var gender: String = "Non précisé"
+    @AppStorage("profile.city") var city: String = ""
+    @AppStorage("profile.bio") var bio: String = ""
+    @AppStorage("profile.imageBase64") var imageBase64: String = ""
+    @AppStorage("profile.customEmoji") var customEmoji: String = ""
+    @AppStorage("profile.customEmojiBgHex") var customEmojiBgHex: String = "#C084FC"
 
     @State private var showDeleteAll = false
-    @AppStorage("settings.theme") private var theme: String = "sombre"
+    @AppStorage("settings.theme") var theme: String = "sombre"
     @AppStorage("settings.biometricLock") private var biometricLock: Bool = false
     @AppStorage("settings.authenticationMethod") private var authenticationMethodRaw: String = AppAuthenticationMethod.biometry.rawValue
     @AppStorage("settings.autolockSeconds") private var autoLockSeconds: Int = 0
     @AppStorage("settings.privacyMode") private var privacyMode: Bool = false
-    @AppStorage("settings.privacyShield") private var privacyShield: Bool = true
-    @AppStorage("settings.language") private var languageRaw: String = AppLanguage.french.rawValue
+    @AppStorage("settings.privacyShield") private var privacyShield: Bool = false
+    @AppStorage("settings.language") var languageRaw: String = AppLanguage.french.rawValue
     @State private var showPhotoSourceDialog = false
     @State private var showPhotoPicker = false
     @State private var photoSourceType: UIImagePickerController.SourceType = .photoLibrary
@@ -38,12 +39,16 @@ struct ProfileView: View {
     @State private var passcodeSetupError = ""
     @State private var enableLockAfterPasscodeSetup = false
     @State private var hasAppPasscode = AppPasscodeStore.hasPasscode
-    @State private var showBackupShareSheet = false
-    @State private var backupShareItems: [URL] = []
-    @State private var backupErrorMessage = ""
-    @State private var showBackupError = false
+    @State var showBackupShareSheet = false
+    @State var showBackupImporter = false
+    @State var showImportConfirmation = false
+    @State var backupShareItems: [URL] = []
+    @State var pendingImportBackup: BodyXTransferFile?
+    @State var backupAlertTitle = ""
+    @State var backupErrorMessage = ""
+    @State var showBackupError = false
 
-    private let genders = ["Non précisé", "Femme", "Homme", "Non-binaire", "Autre"]
+    let genders = ["Non précisé", "Femme", "Homme", "Non-binaire", "Autre"]
     private let emojiSuggestions: [String] = ["😀","😎","🥰","😘","🤩","😈","🥳","🤍","🔥","✨","🌹","🦋","🍸","🎵","☕️","🌙"]
     private let emojiColorPresets: [Color] = [
         Color(hex: "#C084FC"), Color(hex: "#F472B6"), Color(hex: "#60A5FA"),
@@ -79,7 +84,7 @@ struct ProfileView: View {
         )
     }
     
-    private var computedAge: Int {
+    var computedAge: Int {
         let calendar = Calendar.current
         let birthDate = Date(timeIntervalSince1970: birthDateTimestamp)
         let years = calendar.dateComponents([.year], from: birthDate, to: Date()).year ?? 0
@@ -133,7 +138,7 @@ struct ProfileView: View {
         )
     }
 
-    private func profileGenderLabel(_ value: String) -> String {
+    func profileGenderLabel(_ value: String) -> String {
         switch value {
         case "Non précisé": return L10n.text("Non précisé", "Not specified")
         case "Femme": return L10n.text("Femme", "Woman")
@@ -178,6 +183,9 @@ struct ProfileView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 }
+
+                AccountStatusSection()
+                SocialStatusSection()
 
                 Section(L10n.text("Informations", "Information")) {
                     TextField(L10n.text("Prénom", "First name"), text: firstNameBinding)
@@ -289,6 +297,21 @@ struct ProfileView: View {
 
                 Section {
                     Button {
+                        exportTransferFile()
+                    } label: {
+                        Label(L10n.text("Exporter les données", "Export data"), systemImage: "externaldrive.fill")
+                    }
+                    .foregroundColor(.themeAccent)
+                    .disabled(vm.encounters.isEmpty)
+
+                    Button {
+                        showBackupImporter = true
+                    } label: {
+                        Label(L10n.text("Récupérer depuis un fichier", "Restore from file"), systemImage: "square.and.arrow.down")
+                    }
+                    .foregroundColor(.themeAccent)
+
+                    Button {
                         exportBackupNote()
                     } label: {
                         Label(L10n.text("Créer une note de sauvegarde", "Create backup note"), systemImage: "square.and.arrow.up")
@@ -296,7 +319,7 @@ struct ProfileView: View {
                     .foregroundColor(.themeAccent)
                     .disabled(vm.encounters.isEmpty)
 
-                    Text(L10n.text("La note est lisible en clair et organisée par personne. Garde-la dans un endroit sécurisé.", "The note is readable plain text and organized by person. Keep it in a secure place."))
+                    Text(L10n.text("Le fichier de transfert restaure automatiquement profil et rencontres. La note reste seulement lisible en clair. Garde ces fichiers dans un endroit sécurisé.", "The transfer file automatically restores profile and encounters. The note remains readable only. Keep these files in a secure place."))
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 } header: {
@@ -320,6 +343,7 @@ struct ProfileView: View {
                 ImagePicker(sourceType: photoSourceType, allowsEditing: true) { image in
                     if let jpegData = image.jpegData(compressionQuality: 0.85) {
                         imageBase64 = jpegData.base64EncodedString()
+                        customEmoji = ""
                     }
                 }
             }
@@ -332,6 +356,13 @@ struct ProfileView: View {
                 if !backupShareItems.isEmpty {
                     ActivityShareSheet(activityItems: backupShareItems)
                 }
+            }
+            .fileImporter(
+                isPresented: $showBackupImporter,
+                allowedContentTypes: [.item],
+                allowsMultipleSelection: false
+            ) { result in
+                handleBackupImport(result)
             }
             .confirmationDialog(L10n.text("Photo de profil", "Profile photo"), isPresented: $showPhotoSourceDialog, titleVisibility: .visible) {
                 Button(L10n.text("Choisir une photo", "Choose a photo")) {
@@ -374,7 +405,13 @@ struct ProfileView: View {
 
                                 TextField(L10n.text("Emoji personnalisé", "Custom emoji"), text: Binding(
                                     get: { customEmoji },
-                                    set: { customEmoji = InputSanitizer.cleanEmoji($0) }
+                                    set: { newValue in
+                                        let emoji = InputSanitizer.cleanEmoji(newValue)
+                                        customEmoji = emoji
+                                        if !emoji.isEmpty {
+                                            imageBase64 = ""
+                                        }
+                                    }
                                 ))
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -383,6 +420,7 @@ struct ProfileView: View {
                                     ForEach(emojiSuggestions, id: \.self) { emoji in
                                         Button {
                                             customEmoji = InputSanitizer.cleanEmoji(emoji)
+                                            imageBase64 = ""
                                         } label: {
                                             Text(emoji)
                                                 .font(.system(size: 24))
@@ -429,7 +467,12 @@ struct ProfileView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("OK") { showEmojiEditor = false }
+                            Button("OK") {
+                                if !customEmoji.isEmpty {
+                                    imageBase64 = ""
+                                }
+                                showEmojiEditor = false
+                            }
                                 .foregroundColor(.themeAccent)
                         }
                     }
@@ -452,283 +495,22 @@ struct ProfileView: View {
             } message: {
                 Text(photoAccessAlertMessage)
             }
-            .alert(L10n.text("Sauvegarde impossible", "Backup unavailable"), isPresented: $showBackupError) {
+            .alert(backupAlertTitle, isPresented: $showBackupError) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(backupErrorMessage)
             }
-        }
-    }
-    private func exportBackupNote() {
-        guard !vm.encounters.isEmpty else {
-            backupErrorMessage = L10n.text(
-                "Aucune rencontre à sauvegarder pour le moment.",
-                "There are no encounters to back up yet."
-            )
-            showBackupError = true
-            return
-        }
-
-        do {
-            let timestamp = backupFileTimestamp()
-            let markdown = makeBackupMarkdown()
-            let noteURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("BodyX-Note-\(timestamp).md")
-            try markdown.write(to: noteURL, atomically: true, encoding: .utf8)
-
-            backupShareItems = [noteURL]
-            showBackupShareSheet = true
-        } catch {
-            backupErrorMessage = L10n.text(
-                "Impossible de créer le fichier de sauvegarde pour le moment.",
-                "Unable to create the backup file right now."
-            )
-            showBackupError = true
-        }
-    }
-
-    private func makeBackupMarkdown() -> String {
-        var sections: [String] = []
-        let groups = backupPersonGroups()
-
-        sections.append("""
-        \(L10n.text("# Sauvegarde Body X", "# Body X Backup"))
-
-        \(L10n.text("Créée le", "Created on")) \(backupDateText(Date(), includesTime: true)).
-
-        \(L10n.personCount(groups.count)) · \(L10n.encounterCount(vm.encounters.count))
-
-        \(L10n.text("Note lisible, organisée par personne.", "Readable note, organized by person."))
-        """)
-
-        sections.append(makeProfileBackupSection())
-        sections.append(makePeopleSummarySection(groups))
-
-        for (groupIndex, group) in groups.enumerated() {
-            sections.append(makePersonBackupSection(group, index: groupIndex + 1))
-        }
-
-        return sections.joined(separator: "\n\n")
-    }
-
-    private func makeProfileBackupSection() -> String {
-        var lines: [String] = [L10n.text("## Mon profil", "## My profile")]
-
-        appendReadableField(L10n.text("Prénom", "First name"), firstName, to: &lines)
-        appendReadableField(L10n.text("Âge", "Age"), L10n.age(computedAge), to: &lines)
-        appendReadableField(L10n.text("Genre", "Gender"), gender == "Non précisé" ? "" : profileGenderLabel(gender), to: &lines)
-        appendReadableField(L10n.text("Ville", "City"), city, to: &lines)
-        appendReadableTextBlock("Bio", bio, to: &lines)
-
-        return lines.joined(separator: "\n")
-    }
-
-    private func makePeopleSummarySection(_ groups: [BackupPersonGroup]) -> String {
-        var lines: [String] = [L10n.text("## Vue d’ensemble", "## Overview")]
-
-        for (index, group) in groups.enumerated() {
-            var summary = "\(index + 1). \(group.displayName)"
-            summary += " - \(L10n.encounterCount(group.encounters.count))"
-            summary += " - \(backupPeriodText(for: group.encounters))"
-            let city = primaryCityText(for: group.encounters)
-            if city != "—" {
-                summary += " - \(city)"
-            }
-            lines.append(summary)
-        }
-
-        return lines.joined(separator: "\n")
-    }
-
-    private func makePersonBackupSection(_ group: BackupPersonGroup, index: Int) -> String {
-        var lines: [String] = []
-        lines.append("## \(index). \(group.displayName)")
-        lines.append("\(L10n.text("Rencontres", "Encounters")) : \(group.encounters.count)")
-        lines.append("\(L10n.text("Période", "Period")) : \(backupPeriodText(for: group.encounters))")
-
-        appendReadableField("Types", backupTypeSummary(for: group.encounters), to: &lines)
-        appendReadableField(L10n.text("Contextes", "Contexts"), backupContextSummary(for: group.encounters), to: &lines)
-        appendReadableField(L10n.text("Villes", "Cities"), backupFrequencySummary(group.encounters.map(\.city)), to: &lines)
-        lines.append("")
-
-        for (encounterIndex, encounter) in group.encounters.enumerated() {
-            lines.append(makeEncounterBackupSection(encounter, index: encounterIndex + 1))
-        }
-
-        return lines.joined(separator: "\n")
-    }
-
-    private func makeEncounterBackupSection(_ encounter: Encounter, index: Int) -> String {
-        var lines: [String] = []
-        lines.append(L10n.text("### Rencontre \(index)", "### Encounter \(index)"))
-        lines.append("\(L10n.text("Date", "Date")) : \(backupDateText(encounter.date))")
-        appendReadableField(L10n.text("Lieu", "Location"), backupLocationText(for: encounter), to: &lines)
-
-        let headline = backupEncounterHeadline(for: encounter)
-        if !headline.isEmpty {
-            lines.append("\(L10n.text("Résumé", "Summary")) : \(headline)")
-        }
-
-        appendReadableField(L10n.text("Prénom ou surnom", "First name or nickname"), encounter.firstName, to: &lines)
-        appendReadableField(L10n.text("Âge", "Age"), encounter.age.map { L10n.age($0) } ?? "", to: &lines)
-        appendReadableField("Tags", backupListText(encounter.tags), to: &lines)
-        appendReadableField("Green flags", backupListText(encounter.greenFlags), to: &lines)
-        appendReadableField("Red flags", backupListText(encounter.redFlags), to: &lines)
-        appendReadableTextBlock(L10n.text("Mémo", "Memo"), encounter.note, to: &lines)
-
-        return lines.joined(separator: "\n")
-    }
-
-    private func backupEncounterHeadline(for encounter: Encounter) -> String {
-        var parts: [String] = []
-
-        if let type = encounter.type {
-            parts.append(type.localizedName)
-        }
-        if let context = encounter.context {
-            parts.append(context.localizedName)
-        }
-        if encounter.rating > 0 {
-            parts.append("\(RatingScale.formatted(encounter.rating))/5")
-        }
-        if let outcome = encounter.outcome {
-            parts.append(outcome.localizedName)
-        }
-        if encounter.wouldMeetAgain {
-            parts.append(L10n.text("À revoir", "Would meet again"))
-        }
-
-        return parts.joined(separator: " · ")
-    }
-
-    private func backupLocationText(for encounter: Encounter) -> String {
-        [encounter.city, encounter.precisePlace]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-    }
-
-    private func appendReadableField(_ label: String, _ value: String, to lines: inout [String]) {
-        let clean = cleanBackupValue(value)
-        guard clean != "—" else { return }
-        lines.append("\(label) : \(clean)")
-    }
-
-    private func appendReadableTextBlock(_ label: String, _ value: String, to lines: inout [String]) {
-        let clean = cleanBackupValue(value)
-        guard clean != "—" else { return }
-
-        let quoted = clean
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "> \($0)" }
-            .joined(separator: "\n")
-
-        lines.append("\(label) :\n\(quoted)")
-    }
-
-    private func backupPersonGroups() -> [BackupPersonGroup] {
-        Dictionary(grouping: vm.encounters) { encounter in
-            encounter.personId ?? encounter.id
-        }
-        .map { id, encounters in
-            BackupPersonGroup(
-                id: id,
-                displayName: backupDisplayName(for: encounters),
-                encounters: encounters.sorted { $0.date > $1.date }
-            )
-        }
-        .sorted { lhs, rhs in
-            let lhsDate = lhs.encounters.first?.date ?? .distantPast
-            let rhsDate = rhs.encounters.first?.date ?? .distantPast
-            return lhsDate > rhsDate
-        }
-    }
-
-    private func backupDisplayName(for encounters: [Encounter]) -> String {
-        encounters
-            .map { $0.firstName.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .max { $0.count < $1.count } ?? L10n.text("Personne inconnue", "Unknown person")
-    }
-
-    private func primaryCityText(for encounters: [Encounter]) -> String {
-        backupFrequencySummary(encounters.map(\.city))
-            .components(separatedBy: ",")
-            .first?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "—"
-    }
-
-    private func backupPeriodText(for encounters: [Encounter]) -> String {
-        guard let first = encounters.map(\.date).min(), let last = encounters.map(\.date).max() else {
-            return "—"
-        }
-
-        if Calendar.current.isDate(first, inSameDayAs: last) {
-            return backupDateText(first)
-        }
-
-        return "\(backupDateText(first)) - \(backupDateText(last))"
-    }
-
-    private func backupTypeSummary(for encounters: [Encounter]) -> String {
-        let parts = EncounterType.allCases.compactMap { type -> String? in
-            let count = encounters.filter { ($0.type ?? .body) == type }.count
-            return count > 0 ? "\(type.localizedName) (\(count))" : nil
-        }
-        return parts.isEmpty ? "—" : parts.joined(separator: ", ")
-    }
-
-    private func backupContextSummary(for encounters: [Encounter]) -> String {
-        let parts = EncounterContext.allCases.compactMap { context -> String? in
-            let count = encounters.filter { $0.context == context }.count
-            return count > 0 ? "\(context.localizedName) (\(count))" : nil
-        }
-        return parts.isEmpty ? "—" : parts.joined(separator: ", ")
-    }
-
-    private func backupFrequencySummary(_ values: [String]) -> String {
-        let cleaned = values
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        let parts = Dictionary(grouping: cleaned) { $0 }
-            .map { ($0.key, $0.value.count) }
-            .sorted {
-                if $0.1 == $1.1 {
-                    return $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending
+            .alert(L10n.text("Récupérer cette sauvegarde ?", "Restore this backup?"), isPresented: $showImportConfirmation) {
+                Button(L10n.text("Remplacer", "Replace"), role: .destructive) {
+                    restorePendingBackup()
                 }
-                return $0.1 > $1.1
+                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {
+                    pendingImportBackup = nil
+                }
+            } message: {
+                Text(importConfirmationMessage)
             }
-            .map { "\($0.0) (\($0.1))" }
-
-        return parts.isEmpty ? "—" : parts.joined(separator: ", ")
-    }
-
-    private func backupListText(_ values: [String]) -> String {
-        let cleaned = values
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        return cleaned.isEmpty ? "—" : cleaned.joined(separator: ", ")
-    }
-
-    private func cleanBackupValue(_ value: String) -> String {
-        let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return clean.isEmpty ? "—" : clean
-    }
-
-    private func backupDateText(_ date: Date, includesTime: Bool = false) -> String {
-        L10n.date(date, includesTime: includesTime)
-    }
-
-    private func backupFileTimestamp() -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "fr_FR")
-        formatter.dateFormat = "yyyy-MM-dd-HHmm"
-        return formatter.string(from: Date())
-    }
-
-    private func yesNo(_ value: Bool) -> String {
-        L10n.yesNo(value)
+        }
     }
 
     private var passcodeSetupSheet: some View {
@@ -1043,257 +825,4 @@ struct ProfileView: View {
             )
         }
     }
-}
-
-private struct BackupPersonGroup {
-    let id: UUID
-    let displayName: String
-    let encounters: [Encounter]
-}
-
-private struct PrivacyPolicyView: View {
-    var body: some View {
-        List {
-            Section {
-                Text(L10n.text("Politique de confidentialité de BodyX", "BodyX Privacy Policy"))
-                    .font(.headline)
-                PrivacyPolicyText(L10n.text("Dernière mise à jour : 9 juin 2026", "Last updated: June 9, 2026"))
-                    .foregroundColor(.secondary)
-            }
-
-            Section("Introduction") {
-                PrivacyPolicyText(L10n.text(
-                    "BodyX respecte votre vie privée et s’engage à protéger vos données personnelles.",
-                    "BodyX respects your privacy and is committed to protecting your personal data."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Cette politique de confidentialité explique quelles informations sont traitées lorsque vous utilisez l’application BodyX et comment celles-ci sont protégées.",
-                    "This privacy policy explains what information is processed when you use the BodyX app and how it is protected."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "En utilisant BodyX, vous acceptez les pratiques décrites dans cette politique.",
-                    "By using BodyX, you accept the practices described in this policy."
-                ))
-            }
-
-            Section(L10n.text("1. À propos de BodyX", "1. About BodyX")) {
-                PrivacyPolicyText(L10n.text(
-                    "BodyX est une application privée permettant aux utilisateurs de conserver un historique personnel de leurs relations et interactions intimes.",
-                    "BodyX is a private app that lets users keep a personal history of their relationships and intimate interactions."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "La confidentialité constitue un principe fondamental de la conception de l’application.",
-                    "Privacy is a core principle in the design of the app."
-                ))
-            }
-
-            Section(L10n.text("2. Données enregistrées", "2. Data saved in the app")) {
-                PrivacyPolicyText(L10n.text(
-                    "Les informations que vous saisissez dans BodyX, notamment les noms, surnoms, notes, dates, photos et autres informations personnelles que vous choisissez d’enregistrer, sont stockées exclusivement sur votre appareil.",
-                    "The information you enter in BodyX, including names, nicknames, notes, dates, photos, and other personal information you choose to save, is stored exclusively on your device."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "BodyX ne transmet pas ces informations à nos serveurs.",
-                    "BodyX does not send this information to our servers."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Nous n’avons aucun accès à vos données personnelles ou à votre contenu.",
-                    "We do not have access to your personal data or your content."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Nous ne pouvons pas consulter, récupérer, analyser ou partager les informations que vous enregistrez dans l’application.",
-                    "We cannot view, retrieve, analyze, or share the information you save in the app."
-                ))
-            }
-
-            Section(L10n.text("3. Absence de compte utilisateur", "3. No user account")) {
-                PrivacyPolicyText(L10n.text(
-                    "L’utilisation actuelle de BodyX ne nécessite aucune création de compte.",
-                    "The current use of BodyX does not require creating an account."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Aucune inscription, adresse e-mail ou identification personnelle n’est demandée pour utiliser les fonctionnalités principales de l’application.",
-                    "No registration, email address, or personal identification is requested to use the main features of the app."
-                ))
-            }
-
-            Section(L10n.text("4. Stockage local des données", "4. Local data storage")) {
-                PrivacyPolicyText(L10n.text(
-                    "Toutes les données enregistrées dans BodyX sont conservées localement sur votre appareil.",
-                    "All data saved in BodyX is kept locally on your device."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Aucune synchronisation avec un serveur distant n’est effectuée.",
-                    "No synchronization with a remote server is performed."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Aucune base de données en ligne contenant vos informations personnelles n’est exploitée par BodyX.",
-                    "BodyX does not operate any online database containing your personal information."
-                ))
-            }
-
-            Section(L10n.text("5. Exportation de données", "5. Data export")) {
-                PrivacyPolicyText(L10n.text(
-                    "BodyX permet aux utilisateurs d’exporter certaines informations sous forme de document de sauvegarde.",
-                    "BodyX allows users to export certain information as a backup document."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Une fois exporté hors de l’application, ce document devient sous la responsabilité exclusive de l’utilisateur.",
-                    "Once exported outside the app, this document becomes the sole responsibility of the user."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "BodyX ne contrôle pas l’utilisation, le stockage ou le partage des fichiers exportés.",
-                    "BodyX does not control the use, storage, or sharing of exported files."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Nous recommandons aux utilisateurs de protéger ces fichiers et de les partager uniquement avec des personnes de confiance.",
-                    "We recommend that users protect these files and share them only with trusted people."
-                ))
-            }
-
-            Section(L10n.text("6. Accès aux fonctionnalités de l’appareil", "6. Access to device features")) {
-                PrivacyPolicyText(L10n.text(
-                    "Selon les fonctionnalités utilisées, BodyX peut demander les autorisations suivantes :",
-                    "Depending on the features used, BodyX may request the following permissions:"
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Appareil photo : permet d’ajouter des photos à vos entrées.",
-                    "Camera: lets you add photos to your entries."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Bibliothèque de photos : permet de sélectionner des photos déjà présentes sur votre appareil.",
-                    "Photo library: lets you select photos already stored on your device."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Face ID / Touch ID : permet de sécuriser l’accès à l’application et de protéger vos données contre les accès non autorisés.",
-                    "Face ID / Touch ID: helps secure access to the app and protect your data from unauthorized access."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Ces autorisations sont facultatives et peuvent être désactivées à tout moment depuis les réglages de votre appareil.",
-                    "These permissions are optional and can be disabled at any time from your device settings."
-                ))
-            }
-
-            Section(L10n.text("7. Sécurité", "7. Security")) {
-                PrivacyPolicyText(L10n.text(
-                    "La protection de votre vie privée constitue l’une des priorités de BodyX.",
-                    "Protecting your privacy is one of BodyX’s priorities."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Toutes les données enregistrées dans l’application sont stockées localement sur votre appareil et ne sont pas transmises à nos serveurs.",
-                    "All data saved in the app is stored locally on your device and is not sent to our servers."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "BodyX permet de protéger l’accès à vos informations grâce à un code PIN personnel défini par l’utilisateur ainsi qu’aux mécanismes biométriques pris en charge par votre appareil, tels que Face ID ou Touch ID.",
-                    "BodyX can protect access to your information with a personal PIN code defined by the user and with biometric mechanisms supported by your device, such as Face ID or Touch ID."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Même les développeurs de BodyX ne peuvent pas accéder à vos données personnelles, à vos notes, à vos photos ou aux informations que vous enregistrez dans l’application.",
-                    "Even the developers of BodyX cannot access your personal data, notes, photos, or information saved in the app."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Nous n’avons aucun moyen technique de consulter, récupérer ou analyser le contenu enregistré dans BodyX.",
-                    "We have no technical way to view, retrieve, or analyze the content saved in BodyX."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Toutefois, la sécurité de vos données dépend également de la protection de votre appareil. Nous vous recommandons d’utiliser un code de verrouillage sécurisé et de maintenir votre système d’exploitation à jour.",
-                    "However, the security of your data also depends on the protection of your device. We recommend using a secure device passcode and keeping your operating system up to date."
-                ))
-            }
-
-            Section(L10n.text("8. Publicité", "8. Advertising")) {
-                PrivacyPolicyText(L10n.text(
-                    "À ce jour, BodyX n’affiche aucune publicité.",
-                    "At this time, BodyX does not display any advertising."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Si des services publicitaires sont intégrés dans une future version de l’application, cette politique sera mise à jour afin d’expliquer clairement quelles données pourraient être utilisées et dans quel objectif.",
-                    "If advertising services are added in a future version of the app, this policy will be updated to clearly explain what data could be used and for what purpose."
-                ))
-            }
-
-            Section(L10n.text("9. Protection des mineurs", "9. Protection of minors")) {
-                PrivacyPolicyText(L10n.text(
-                    "BodyX est destiné aux personnes âgées d’au moins 16 ans.",
-                    "BodyX is intended for people who are at least 16 years old."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Nous ne collectons pas sciemment de données concernant des enfants de moins de 16 ans.",
-                    "We do not knowingly collect data concerning children under 16."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Si vous pensez qu’un mineur de moins de 16 ans utilise l’application contrairement à cette politique, veuillez nous contacter.",
-                    "If you believe that a minor under 16 is using the app contrary to this policy, please contact us."
-                ))
-            }
-
-            Section(L10n.text("10. Vos droits", "10. Your rights")) {
-                PrivacyPolicyText(L10n.text(
-                    "Conformément aux lois applicables en matière de protection des données, vous disposez notamment des droits suivants :",
-                    "Under applicable data protection laws, you may have the following rights:"
-                ))
-                PrivacyPolicyText(L10n.text("Droit d’accès à vos données ;", "Right of access to your data;"))
-                PrivacyPolicyText(L10n.text("Droit de rectification ;", "Right to rectification;"))
-                PrivacyPolicyText(L10n.text("Droit à l’effacement ;", "Right to erasure;"))
-                PrivacyPolicyText(L10n.text("Droit à la limitation du traitement ;", "Right to restriction of processing;"))
-                PrivacyPolicyText(L10n.text("Droit d’opposition ;", "Right to object;"))
-                PrivacyPolicyText(L10n.text("Droit à la portabilité.", "Right to portability."))
-                PrivacyPolicyText(L10n.text(
-                    "Étant donné que les données sont stockées uniquement sur votre appareil et ne sont pas accessibles par BodyX, la plupart de ces droits peuvent être exercés directement par vous depuis l’application ou en supprimant vos données localement.",
-                    "Because the data is stored only on your device and is not accessible by BodyX, most of these rights can be exercised directly by you in the app or by deleting your local data."
-                ))
-            }
-
-            Section(L10n.text("11. Modifications de cette politique", "11. Changes to this policy")) {
-                PrivacyPolicyText(L10n.text(
-                    "Nous pouvons modifier cette politique de confidentialité afin de refléter l’évolution de l’application ou des exigences légales.",
-                    "We may update this privacy policy to reflect changes to the app or legal requirements."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "La date de dernière mise à jour figurera toujours en haut de cette page.",
-                    "The last updated date will always appear at the top of this page."
-                ))
-            }
-
-            Section(L10n.text("12. Nous contacter", "12. Contact us")) {
-                PrivacyPolicyText(L10n.text(
-                    "Pour toute question concernant cette politique de confidentialité ou l’application BodyX, vous pouvez nous contacter :",
-                    "For any question about this privacy policy or the BodyX app, you can contact us:"
-                ))
-                PrivacyPolicyText(L10n.text("Email : bodyxapp@gmail.com", "Email: bodyxapp@gmail.com"))
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L10n.text("Confidentialité", "Privacy"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private struct PrivacyPolicyText: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 14))
-            .foregroundColor(.primary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 2)
-    }
-}
-
-private struct ActivityShareSheet: UIViewControllerRepresentable {
-    let activityItems: [URL]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(
-            activityItems: activityItems.map { $0 as Any },
-            applicationActivities: nil
-        )
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

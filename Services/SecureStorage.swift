@@ -2,49 +2,226 @@ import Foundation
 import Security
 import CryptoKit
 
-enum SecureStorageError: Error {
+enum SecureStorageError: Error, Equatable {
     case keychain(OSStatus)
-    case crypto
+    case missingKeyForExistingData
+    case encryptionFailed
+    case decryptionFailed
+    case invalidEncryptedFile
     case io
 }
 
-final class SecureStorage {
-    private let service = "com.bodyx.secure"
-    private let account = "encounters.key"
-    private let fileName = "encounters.secure"
+protocol SecureStorageProviding {
+    var hasEncryptedData: Bool { get }
+    func saveEncodedData(_ data: Data) throws
+    func loadDecryptedData() throws -> Data?
+    func createManualRecoveryBackup() throws -> URL?
+    func restoreAutomaticBackup() throws
+    func deleteAllLocalJournalData() throws
+}
 
-    private var fileURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        if !FileManager.default.fileExists(atPath: dir.path) {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-        return dir.appendingPathComponent(fileName)
+final class SecureStorage: SecureStorageProviding {
+    private let service: String
+    private let account: String
+    private let fileManager: FileManager
+    private let storageDirectory: URL
+    private let fileName: String
+    private let lock = NSLock()
+
+    init(
+        service: String = "com.bodyx.secure",
+        account: String = "encounters.key",
+        fileManager: FileManager = .default,
+        storageDirectory: URL? = nil,
+        fileName: String = "encounters.secure"
+    ) {
+        self.service = service
+        self.account = account
+        self.fileManager = fileManager
+        self.storageDirectory = storageDirectory ?? fileManager.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first!
+        self.fileName = fileName
+    }
+
+    var hasEncryptedData: Bool {
+        withLock { fileManager.fileExists(atPath: fileURL.path) }
+    }
+
+    var encryptedFileURL: URL {
+        fileURL
     }
 
     func save<T: Encodable>(_ value: T) throws {
         let data = try JSONEncoder().encode(value)
-        let key = try fetchOrCreateKey()
-        let sealed = try AES.GCM.seal(data, using: key)
-        guard let combined = sealed.combined else { throw SecureStorageError.crypto }
+        try saveEncodedData(data)
+    }
+
+    func saveEncodedData(_ data: Data) throws {
+        try withLock {
+            try ensureStorageDirectory()
+            let key = try encryptionKeyForWrite()
+            let sealed = try AES.GCM.seal(data, using: key)
+            guard let combined = sealed.combined else {
+                throw SecureStorageError.encryptionFailed
+            }
+
+            let candidateURL = storageDirectory.appendingPathComponent("\(fileName).candidate")
+            defer { try? fileManager.removeItem(at: candidateURL) }
+
+            do {
+                try combined.write(to: candidateURL, options: [.atomic, .completeFileProtection])
+                _ = try decryptFile(at: candidateURL, using: key)
+                try createAutomaticBackupIfNeeded()
+                try combined.write(to: fileURL, options: [.atomic, .completeFileProtection])
+            } catch let error as SecureStorageError {
+                throw error
+            } catch {
+                throw SecureStorageError.io
+            }
+        }
+    }
+
+    func loadDecryptedData() throws -> Data? {
+        try withLock {
+            guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
+            guard let keyData = try readKeyData() else {
+                throw SecureStorageError.missingKeyForExistingData
+            }
+            return try decryptFile(at: fileURL, using: SymmetricKey(data: keyData))
+        }
+    }
+
+    func load<T: Decodable>(_ type: T.Type) throws -> T? {
+        guard let data = try loadDecryptedData() else { return nil }
+        return try JSONDecoder().decode(type, from: data)
+    }
+
+    @discardableResult
+    func createManualRecoveryBackup() throws -> URL? {
+        try withLock {
+            try createRecoveryBackupUnlocked()
+        }
+    }
+
+    func restoreAutomaticBackup() throws {
+        try withLock {
+            guard fileManager.fileExists(atPath: automaticBackupURL.path) else {
+                throw SecureStorageError.io
+            }
+            guard let keyData = try readKeyData() else {
+                throw SecureStorageError.missingKeyForExistingData
+            }
+            _ = try decryptFile(at: automaticBackupURL, using: SymmetricKey(data: keyData))
+            _ = try createRecoveryBackupUnlocked()
+            do {
+                try fileManager.copyItemReplacingItem(at: automaticBackupURL, to: fileURL)
+            } catch {
+                throw SecureStorageError.io
+            }
+        }
+    }
+
+    func deleteAllLocalJournalData() throws {
+        try withLock {
+            do {
+                let recoveryFiles = (try? fileManager.contentsOfDirectory(
+                    at: storageDirectory,
+                    includingPropertiesForKeys: nil
+                ))?.filter { $0.lastPathComponent.hasPrefix("BodyX-Recovery-") } ?? []
+                let files = [
+                    fileURL,
+                    automaticBackupURL,
+                    storageDirectory.appendingPathComponent("\(fileName).candidate")
+                ] + recoveryFiles
+
+                for url in files where fileManager.fileExists(atPath: url.path) {
+                    try fileManager.removeItem(at: url)
+                }
+
+                let query: [String: Any] = [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: service,
+                    kSecAttrAccount as String: account
+                ]
+                let status = SecItemDelete(query as CFDictionary)
+                guard status == errSecSuccess || status == errSecItemNotFound else {
+                    throw SecureStorageError.keychain(status)
+                }
+            } catch let error as SecureStorageError {
+                throw error
+            } catch {
+                throw SecureStorageError.io
+            }
+        }
+    }
+
+    private var fileURL: URL {
+        storageDirectory.appendingPathComponent(fileName)
+    }
+
+    private var automaticBackupURL: URL {
+        storageDirectory.appendingPathComponent("\(fileName).previous")
+    }
+
+    private func ensureStorageDirectory() throws {
+        guard !fileManager.fileExists(atPath: storageDirectory.path) else { return }
         do {
-            try combined.write(to: fileURL, options: .atomic)
+            try fileManager.createDirectory(
+                at: storageDirectory,
+                withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.complete]
+            )
         } catch {
             throw SecureStorageError.io
         }
     }
 
-    func load<T: Decodable>(_ type: T.Type) throws -> T? {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
-        let encrypted = try Data(contentsOf: fileURL)
-        let key = try fetchOrCreateKey()
-        let box = try AES.GCM.SealedBox(combined: encrypted)
-        let data = try AES.GCM.open(box, using: key)
-        return try JSONDecoder().decode(T.self, from: data)
+    private func createAutomaticBackupIfNeeded() throws {
+        guard fileManager.fileExists(atPath: fileURL.path) else { return }
+        do {
+            try fileManager.copyItemReplacingItem(at: fileURL, to: automaticBackupURL)
+        } catch {
+            throw SecureStorageError.io
+        }
     }
 
-    private func fetchOrCreateKey() throws -> SymmetricKey {
+    private func createRecoveryBackupUnlocked() throws -> URL? {
+        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
+        try ensureStorageDirectory()
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        let url = storageDirectory.appendingPathComponent(
+            "BodyX-Recovery-\(formatter.string(from: Date())).secure"
+        )
+        do {
+            try fileManager.copyItem(at: fileURL, to: url)
+            return url
+        } catch {
+            throw SecureStorageError.io
+        }
+    }
+
+    private func decryptFile(at url: URL, using key: SymmetricKey) throws -> Data {
+        do {
+            let encrypted = try Data(contentsOf: url)
+            let box = try AES.GCM.SealedBox(combined: encrypted)
+            return try AES.GCM.open(box, using: key)
+        } catch is CocoaError {
+            throw SecureStorageError.io
+        } catch {
+            throw SecureStorageError.decryptionFailed
+        }
+    }
+
+    private func encryptionKeyForWrite() throws -> SymmetricKey {
         if let data = try readKeyData() {
             return SymmetricKey(data: data)
+        }
+        guard !fileManager.fileExists(atPath: fileURL.path) else {
+            throw SecureStorageError.missingKeyForExistingData
         }
         let key = SymmetricKey(size: .bits256)
         let data = key.withUnsafeBytes { Data($0) }
@@ -64,7 +241,8 @@ final class SecureStorage {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw SecureStorageError.keychain(status) }
-        return item as? Data
+        guard let data = item as? Data else { throw SecureStorageError.invalidEncryptedFile }
+        return data
     }
 
     private func storeKeyData(_ data: Data) throws {
@@ -77,6 +255,29 @@ final class SecureStorage {
         ]
         let status = SecItemAdd(query as CFDictionary, nil)
         guard status == errSecSuccess else { throw SecureStorageError.keychain(status) }
+    }
+
+    private func withLock<T>(_ operation: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try operation()
+    }
+}
+
+private extension FileManager {
+    func copyItemReplacingItem(at sourceURL: URL, to destinationURL: URL) throws {
+        let temporaryURL = destinationURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("\(destinationURL.lastPathComponent).copying")
+        if fileExists(atPath: temporaryURL.path) {
+            try removeItem(at: temporaryURL)
+        }
+        try copyItem(at: sourceURL, to: temporaryURL)
+        if fileExists(atPath: destinationURL.path) {
+            _ = try replaceItemAt(destinationURL, withItemAt: temporaryURL)
+        } else {
+            try moveItem(at: temporaryURL, to: destinationURL)
+        }
     }
 }
 

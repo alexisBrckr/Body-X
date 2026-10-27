@@ -17,7 +17,7 @@ struct AddEncounterView: View {
     @State private var date: Date = Date()
     @State private var gender: Gender? = .male
     @State private var context: EncounterContext? = nil
-    @State private var encounterType: EncounterType = .body
+    @State private var selectedEncounterTypes: Set<EncounterType> = []
     @State private var city: String = ""
     @State private var precisePlace: String = ""
     @State private var rating: Double = 0
@@ -42,6 +42,7 @@ struct AddEncounterView: View {
 
     @State private var showValidation = false
     private var isEditing: Bool { editingEncounter != nil }
+    private var isLinkingExistingPerson: Bool { !isEditing && personLinkMode == .existing }
     
     enum PersonLinkMode: String, CaseIterable {
         case new = "Nouvelle personne"
@@ -68,6 +69,7 @@ struct AddEncounterView: View {
         Color(hex: "#34D399"), Color(hex: "#F59E0B"), Color(hex: "#F87171"),
         Color(hex: "#A3A3A3"), Color(hex: "#1F2937")
     ]
+    private let encounterTypeOptions: [EncounterType] = [.body, .preli, .kiss]
 
     private var firstNameBinding: Binding<String> {
         Binding(
@@ -79,14 +81,22 @@ struct AddEncounterView: View {
     private var cityBinding: Binding<String> {
         Binding(
             get: { city },
-            set: { city = InputSanitizer.cleanSingleLine($0, maxLength: 80) }
+            set: {
+                city = InputSanitizer.cleanSingleLine($0, maxLength: 80)
+                selectedLatitude = nil
+                selectedLongitude = nil
+            }
         )
     }
 
     private var addressBinding: Binding<String> {
         Binding(
             get: { precisePlace },
-            set: { precisePlace = InputSanitizer.cleanSingleLine($0, maxLength: 160) }
+            set: {
+                precisePlace = InputSanitizer.cleanSingleLine($0, maxLength: 160)
+                selectedLatitude = nil
+                selectedLongitude = nil
+            }
         )
     }
 
@@ -109,6 +119,16 @@ struct AddEncounterView: View {
             get: { note },
             set: { note = InputSanitizer.cleanMultiLine($0, maxLength: 800) }
         )
+    }
+
+    private var locationSummaryText: String {
+        let place = precisePlace.trimmingCharacters(in: .whitespacesAndNewlines)
+        let town = city.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if !place.isEmpty && !town.isEmpty {
+            return "\(place) · \(town)"
+        }
+        return place.isEmpty ? town : place
     }
     
     var body: some View {
@@ -151,7 +171,7 @@ struct AddEncounterView: View {
 
                 // MARK: Identité
                 Section(header: Text(L10n.text("Identité", "Identity"))) {
-                    if !vm.personSummaries.isEmpty {
+                    if !isEditing && !vm.personSummaries.isEmpty {
                         Picker(L10n.text("Lier la rencontre", "Link encounter"), selection: $personLinkMode) {
                             ForEach(PersonLinkMode.allCases, id: \.self) { mode in
                                 Text(mode.title).tag(mode)
@@ -159,21 +179,21 @@ struct AddEncounterView: View {
                         }
                         .pickerStyle(.segmented)
                         
-                        if personLinkMode == .existing {
+                        if isLinkingExistingPerson {
                             Picker(L10n.text("Personne", "Person"), selection: $selectedExistingPersonID) {
                                 Text(L10n.text("Choisir...", "Choose...")).tag(Optional<UUID>.none)
                                 ForEach(vm.personSummaries) { person in
                                     Text(person.displayName).tag(Optional(person.id))
                                 }
                             }
-                            .onChange(of: selectedExistingPersonID) { newValue in
+                            .onChange(of: selectedExistingPersonID) { _, newValue in
                                 applyIdentityFromExistingPerson(newValue)
                             }
                         }
                     }
                     
                     TextField(L10n.text("Prénom ou surnom", "First name or nickname"), text: firstNameBinding)
-                        .disabled(personLinkMode == .existing)
+                        .disabled(isLinkingExistingPerson)
                         .overlay(
                             showValidation && firstName.isEmpty
                             ? RoundedRectangle(cornerRadius: 6).stroke(Color.red, lineWidth: 1)
@@ -188,14 +208,14 @@ struct AddEncounterView: View {
                                 .foregroundColor(.secondary)
                         }
                     }
-                    .disabled(personLinkMode == .existing)
+                    .disabled(isLinkingExistingPerson)
 
                     Picker(L10n.text("Genre", "Gender"), selection: $gender) {
                         ForEach(Gender.selectableCases, id: \.self) { g in
                             Text(g.localizedName).tag(Optional(g))
                         }
                     }
-                    .disabled(personLinkMode == .existing)
+                    .disabled(isLinkingExistingPerson)
                 }
 
                 // MARK: Contexte
@@ -204,41 +224,92 @@ struct AddEncounterView: View {
                         .datePickerStyle(.compact)
                         .environment(\.locale, Locale(identifier: AppLanguage.current.localeIdentifier))
                     
-                    Picker("Type", selection: $encounterType) {
-                        ForEach(EncounterType.allCases, id: \.self) { type in
-                            Label(type.localizedName, systemImage: type.icon).tag(type)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L10n.text("Catégories", "Categories"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.secondary)
+
+                        HStack(spacing: 8) {
+                            ForEach(encounterTypeOptions, id: \.self) { type in
+                                encounterTypeButton(for: type)
+                            }
+                        }
+
+                        if showValidation && selectedEncounterTypes.isEmpty {
+                            Text(L10n.text("Choisis au moins une catégorie.", "Choose at least one category."))
+                                .font(.footnote)
+                                .foregroundColor(.red)
                         }
                     }
 
-                    TextField(L10n.text("Ville", "City"), text: cityBinding)
-                    TextField(L10n.text("Adresse", "Address"), text: addressBinding)
-                        .focused($focusedField, equals: .address)
-                        .onChange(of: precisePlace) { newValue in
-                            guard !isApplyingAddressSuggestion else { return }
-                            addressAutocomplete.updateQuery(newValue, cityHint: city)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Toggle(isOn: $pinOnMap) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.text("Afficher sur la map", "Show on map"))
+                                    .font(.system(size: 15))
+                                Text(L10n.text("Utilise la ville et l’adresse ci-dessous.", "Uses the city and address below."))
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.secondary)
+                            }
                         }
-                        .onChange(of: city) { newValue in
-                            guard !isApplyingAddressSuggestion else { return }
-                            addressAutocomplete.updateQuery(precisePlace, cityHint: newValue)
-                        }
-                    
-                    if !addressAutocomplete.suggestions.isEmpty && !precisePlace.isEmpty {
+                        .tint(.themeAccent)
+
                         VStack(alignment: .leading, spacing: 8) {
+                            TextField(L10n.text("Ville", "City"), text: cityBinding)
+                            TextField(L10n.text("Adresse précise", "Precise address"), text: addressBinding)
+                                .focused($focusedField, equals: .address)
+                                .onChange(of: precisePlace) { _, newValue in
+                                    guard !isApplyingAddressSuggestion else { return }
+                                    addressAutocomplete.updateQuery(newValue, cityHint: city)
+                                }
+                                .onChange(of: city) { _, newValue in
+                                    guard !isApplyingAddressSuggestion else { return }
+                                    addressAutocomplete.updateQuery(precisePlace, cityHint: newValue)
+                                }
+                        }
+
+                        if !locationSummaryText.isEmpty {
+                            Label(locationSummaryText, systemImage: pinOnMap ? "mappin.and.ellipse" : "location")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+
+                    if !addressAutocomplete.suggestions.isEmpty && !precisePlace.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.text("Suggestions", "Suggestions"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.secondary)
+
                             ForEach(Array(addressAutocomplete.suggestions.prefix(5))) { suggestion in
                                 Button {
                                     applyAddressSuggestion(suggestion)
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(suggestion.title)
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundColor(.primary)
-                                            .lineLimit(1)
-                                        if !suggestion.subtitle.isEmpty {
-                                            Text(suggestion.subtitle)
-                                                .font(.system(size: 12))
-                                                .foregroundColor(.secondary)
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "mappin.circle.fill")
+                                            .font(.system(size: 18))
+                                            .foregroundColor(.themeAccent)
+                                            .frame(width: 24)
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(suggestion.title)
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .foregroundColor(.primary)
                                                 .lineLimit(1)
+                                            if !suggestion.subtitle.isEmpty {
+                                                Text(suggestion.subtitle)
+                                                    .font(.system(size: 12))
+                                                    .foregroundColor(.secondary)
+                                                    .lineLimit(1)
+                                            }
                                         }
+
+                                        Spacer()
+
+                                        Text(L10n.text("Utiliser", "Use"))
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.themeAccent)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.vertical, 8)
@@ -289,20 +360,6 @@ struct AddEncounterView: View {
                     TextField("Red flags", text: redFlagsBinding)
                 }
 
-                // MARK: Carte
-                Section(header: Text(L10n.text("Carte", "Map"))) {
-                    Toggle(isOn: $pinOnMap) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.text("Épingler sur la carte", "Pin on map"))
-                                .font(.system(size: 15))
-                            Text(L10n.text("Utilise la ville saisie pour géolocaliser", "Uses the entered city for geocoding"))
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .tint(.themeAccent)
-                }
-
                 // MARK: Mémo
                 Section(header: Text(L10n.text("Mémo privé", "Private memo"))) {
                     TextEditor(text: noteBinding)
@@ -319,8 +376,9 @@ struct AddEncounterView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(isEditing ? L10n.text("Enregistrer", "Save") : L10n.text("Ajouter", "Add")) {
-                        let missingExistingPerson = personLinkMode == .existing && selectedExistingPersonID == nil
-                        guard !firstName.isEmpty && !missingExistingPerson else {
+                        let missingExistingPerson = isLinkingExistingPerson && selectedExistingPersonID == nil
+                        let missingEncounterType = selectedEncounterTypes.isEmpty
+                        guard !firstName.isEmpty && !missingExistingPerson && !missingEncounterType else {
                             showValidation = true
                             return
                         }
@@ -450,20 +508,65 @@ struct AddEncounterView: View {
     }
 
     // MARK: - Helpers
+    private func encounterTypeButton(for type: EncounterType) -> some View {
+        let isSelected = selectedEncounterTypes.contains(type)
+        let hasValidationError = showValidation && selectedEncounterTypes.isEmpty
+
+        return Button {
+            toggleEncounterType(type)
+        } label: {
+            VStack(spacing: 5) {
+                Text(type.emoji)
+                    .font(.system(size: 22))
+                Text(encounterTypeShortTitle(type))
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .foregroundColor(isSelected ? .white : .primary)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(isSelected ? Color.themeAccent : Color.themeSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(
+                        hasValidationError ? Color.red : (isSelected ? Color.themeAccent : Color.themeSilver.opacity(0.35)),
+                        lineWidth: hasValidationError || isSelected ? 2 : 1
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(encounterTypeShortTitle(type))
+    }
+
+    private func toggleEncounterType(_ type: EncounterType) {
+        if selectedEncounterTypes.contains(type) {
+            selectedEncounterTypes.remove(type)
+        } else {
+            selectedEncounterTypes.insert(type)
+        }
+    }
+
+    private func encounterTypeShortTitle(_ type: EncounterType) -> String {
+        switch type {
+        case .kiss: return "Kiss"
+        case .preli: return "Preli"
+        case .body: return "Body"
+        }
+    }
+
     private func prefillIfEditing() {
         guard let e = editingEncounter else { return }
-        if let personID = e.personId {
-            selectedExistingPersonID = personID
-            personLinkMode = .existing
-        } else {
-            personLinkMode = .new
-        }
+        selectedExistingPersonID = e.personId
+        personLinkMode = .new
         firstName = e.firstName
         age = e.age ?? 25
         date      = e.date
         gender    = e.gender ?? .male
         context   = e.context
-        encounterType = e.type ?? .body
+        selectedEncounterTypes = Set(e.encounterTypes)
         city      = e.city
         precisePlace = e.precisePlace
         rating    = e.rating
@@ -478,13 +581,15 @@ struct AddEncounterView: View {
         customEmojiBackgroundColor = Color(hex: e.customEmojiBackgroundHex)
         greenFlagsInput = e.greenFlags.joined(separator: ", ")
         redFlagsInput = e.redFlags.joined(separator: ", ")
-        
-        if personLinkMode == .existing, let personID = selectedExistingPersonID {
-            applyIdentityFromExistingPerson(personID)
-        }
     }
 
     private func saveEncounter() {
+        let orderedSelectedTypes = encounterTypeOptions.filter { selectedEncounterTypes.contains($0) }
+        guard !orderedSelectedTypes.isEmpty else {
+            showValidation = true
+            return
+        }
+
         let sanitizedFirstName = InputSanitizer.cleanSingleLine(firstName, maxLength: 60)
         let sanitizedCity = InputSanitizer.cleanSingleLine(city, maxLength: 80)
         let sanitizedPrecisePlace = InputSanitizer.cleanSingleLine(precisePlace, maxLength: 160)
@@ -506,18 +611,19 @@ struct AddEncounterView: View {
             wouldMeetAgain: wouldMeetAgain,
         )
         encounter.photoDataBase64 = photoDataBase64
-        encounter.type = encounterType
+        encounter.type = orderedSelectedTypes.first
+        encounter.types = orderedSelectedTypes
         encounter.greenFlags = parseList(greenFlagsInput)
         encounter.redFlags = parseList(redFlagsInput)
         encounter.customEmoji = InputSanitizer.cleanEmoji(customEmoji)
         encounter.customEmojiBackgroundHex = customEmojiBackgroundColor.toHexString()
-        if personLinkMode == .existing, let personID = selectedExistingPersonID, let identitySource = vm.latestEncounter(for: personID) {
-            encounter.firstName = identitySource.firstName
-            encounter.age = identitySource.age
-            encounter.gender = identitySource.gender
-            encounter.photoDataBase64 = identitySource.photoDataBase64
-            encounter.customEmoji = identitySource.customEmoji
-            encounter.customEmojiBackgroundHex = identitySource.customEmojiBackgroundHex
+        if isLinkingExistingPerson, let personID = selectedExistingPersonID, let person = vm.person(for: personID) {
+            encounter.firstName = person.firstName
+            encounter.age = person.age
+            encounter.gender = person.gender
+            encounter.photoDataBase64 = person.photoDataBase64
+            encounter.customEmoji = person.customEmoji
+            encounter.customEmojiBackgroundHex = person.customEmojiBackgroundHex
         }
         if pinOnMap, let lat = selectedLatitude, let lon = selectedLongitude {
             encounter.latitude = lat
@@ -526,14 +632,13 @@ struct AddEncounterView: View {
 
         if isEditing {
             encounter.id = editingEncounter!.id
-            // Geocode city for map pin
-            if pinOnMap && !city.isEmpty {
+            if pinOnMap && !geocodingQuery(for: encounter).isEmpty {
                 geocodeAndUpdate(encounter)
             } else {
                 vm.update(encounter)
             }
         } else {
-            if pinOnMap && !city.isEmpty {
+            if pinOnMap && !geocodingQuery(for: encounter).isEmpty {
                 geocodeAndAdd(encounter)
             } else {
                 vm.add(encounter)
@@ -542,10 +647,10 @@ struct AddEncounterView: View {
     }
 
     private func geocodeAndAdd(_ encounter: Encounter) {
-        let query = precisePlace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? city
-            : "\(precisePlace), \(city)"
-        CLGeocoder().geocodeAddressString(query) { placemarks, _ in
+        let query = geocodingQuery(for: encounter)
+        let geocoder = CLGeocoder()
+        geocoder.geocodeAddressString(query) { [geocoder] placemarks, _ in
+            _ = geocoder
             var updatedEncounter = encounter
             if let location = placemarks?.first?.location {
                 updatedEncounter.latitude = location.coordinate.latitude
@@ -559,10 +664,10 @@ struct AddEncounterView: View {
     }
 
     private func geocodeAndUpdate(_ encounter: Encounter) {
-        let query = precisePlace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? city
-            : "\(precisePlace), \(city)"
-        CLGeocoder().geocodeAddressString(query) { placemarks, _ in
+        let query = geocodingQuery(for: encounter)
+        let geocoder = CLGeocoder()
+        geocoder.geocodeAddressString(query) { [geocoder] placemarks, _ in
+            _ = geocoder
             var updatedEncounter = encounter
             if let location = placemarks?.first?.location {
                 updatedEncounter.latitude = location.coordinate.latitude
@@ -574,6 +679,15 @@ struct AddEncounterView: View {
             }
         }
     }
+
+    private func geocodingQuery(for encounter: Encounter) -> String {
+        let place = encounter.precisePlace.trimmingCharacters(in: .whitespacesAndNewlines)
+        let town = encounter.city.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if place.isEmpty { return town }
+        if town.isEmpty { return place }
+        return "\(place), \(town)"
+    }
     
     private func parseList(_ raw: String) -> [String] {
         raw.split(separator: ",")
@@ -582,7 +696,7 @@ struct AddEncounterView: View {
     }
     
     private func resolvedPersonID() -> UUID {
-        if personLinkMode == .existing, let selectedExistingPersonID {
+        if isLinkingExistingPerson, let selectedExistingPersonID {
             return selectedExistingPersonID
         }
         if isEditing, let existingID = editingEncounter?.personId {
@@ -592,27 +706,25 @@ struct AddEncounterView: View {
     }
     
     private func applyIdentityFromExistingPerson(_ personID: UUID?) {
-        guard let personID, let source = vm.latestEncounter(for: personID) else { return }
-        firstName = InputSanitizer.cleanSingleLine(source.firstName, maxLength: 60)
-        age = source.age ?? 25
-        gender = source.gender ?? .male
-        photoDataBase64 = source.photoDataBase64
-        customEmoji = source.customEmoji
-        customEmojiBackgroundColor = Color(hex: source.customEmojiBackgroundHex)
+        guard let personID, let person = vm.person(for: personID) else { return }
+        firstName = InputSanitizer.cleanSingleLine(person.firstName, maxLength: 60)
+        age = person.age ?? 25
+        gender = person.gender ?? .male
+        photoDataBase64 = person.photoDataBase64
+        customEmoji = person.customEmoji
+        customEmojiBackgroundColor = Color(hex: person.customEmojiBackgroundHex)
     }
 
     private func applyAddressSuggestion(_ suggestion: AddressSuggestion) {
         isApplyingAddressSuggestion = true
         focusedField = nil
 
-        let formatted = suggestion.subtitle.isEmpty
-            ? suggestion.title
-            : "\(suggestion.title), \(suggestion.subtitle)"
-
-        precisePlace = InputSanitizer.cleanSingleLine(formatted, maxLength: 160)
+        precisePlace = InputSanitizer.cleanSingleLine(suggestion.title, maxLength: 160)
         if city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            city = InputSanitizer.cleanSingleLine(suggestion.subtitle, maxLength: 80)
+            city = cityName(fromSuggestionSubtitle: suggestion.subtitle)
         }
+        selectedLatitude = nil
+        selectedLongitude = nil
         addressAutocomplete.clear()
 
         Task { @MainActor in
@@ -620,102 +732,14 @@ struct AddEncounterView: View {
             isApplyingAddressSuggestion = false
         }
     }
+
+    private func cityName(fromSuggestionSubtitle subtitle: String) -> String {
+        let firstComponent = subtitle
+            .split(separator: ",")
+            .map { InputSanitizer.cleanSingleLine(String($0), maxLength: 80) }
+            .first { !$0.isEmpty }
+
+        return firstComponent ?? ""
+    }
     
-}
-
-struct AddressSuggestion: Identifiable {
-    let title: String
-    let subtitle: String
-
-    var id: String {
-        "\(title)\u{1F}\(subtitle)"
-    }
-}
-
-final class AddressAutocompleteService: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
-    @Published private(set) var suggestions: [AddressSuggestion] = []
-
-    private let completer = MKLocalSearchCompleter()
-
-    override init() {
-        super.init()
-        completer.delegate = self
-        completer.resultTypes = .address
-    }
-
-    func updateQuery(_ address: String, cityHint: String) {
-        let cleanedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanedCity = cityHint.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard cleanedAddress.count >= 2 else {
-            suggestions = []
-            return
-        }
-
-        completer.queryFragment = cleanedCity.isEmpty ? cleanedAddress : "\(cleanedAddress), \(cleanedCity)"
-    }
-
-    func clear() {
-        completer.queryFragment = ""
-        suggestions = []
-    }
-
-    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        guard !completer.queryFragment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            suggestions = []
-            return
-        }
-        suggestions = completer.results.map {
-            AddressSuggestion(title: $0.title, subtitle: $0.subtitle)
-        }
-    }
-
-    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
-        suggestions = []
-    }
-}
-
-struct ImagePicker: UIViewControllerRepresentable {
-    let sourceType: UIImagePickerController.SourceType
-    let allowsEditing: Bool
-    let onImagePicked: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = sourceType
-        picker.allowsEditing = allowsEditing
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onImagePicked: onImagePicked, dismiss: dismiss)
-    }
-
-    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        let onImagePicked: (UIImage) -> Void
-        let dismiss: DismissAction
-
-        init(onImagePicked: @escaping (UIImage) -> Void, dismiss: DismissAction) {
-            self.onImagePicked = onImagePicked
-            self.dismiss = dismiss
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            dismiss()
-        }
-
-        func imagePickerController(
-            _ picker: UIImagePickerController,
-            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-        ) {
-            if let image = (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage) {
-                onImagePicked(image)
-            }
-            dismiss()
-        }
-    }
 }

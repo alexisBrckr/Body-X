@@ -7,7 +7,7 @@ enum Gender: String, Codable {
     case nonBinary = "Non-binaire"
     case other     = "Autre"
     
-    static var selectableCases: [Gender] { [.male, .female] }
+    static var selectableCases: [Gender] { [.male, .female, .nonBinary] }
 
     var icon: String {
         switch self {
@@ -93,6 +93,7 @@ struct Encounter: Identifiable, Codable {
     var outcome: EncounterOutcome? = nil
     var wouldMeetAgain: Bool = false
     var type: EncounterType? = .body
+    var types: [EncounterType]? = nil
     var tags: [String] = []
     var greenFlags: [String] = []
     var redFlags: [String] = []
@@ -126,15 +127,30 @@ struct Encounter: Identifiable, Codable {
         L10n.date(date)
     }
 
+    var encounterTypes: [EncounterType] {
+        let selectedTypes: [EncounterType]
+        if let types, !types.isEmpty {
+            selectedTypes = types
+        } else if let type {
+            selectedTypes = [type]
+        } else {
+            selectedTypes = [.body]
+        }
+
+        let orderedTypes = EncounterType.allCases.filter { selectedTypes.contains($0) }
+        return orderedTypes.isEmpty ? [.body] : orderedTypes
+    }
+
+    var primaryType: EncounterType {
+        encounterTypes.first ?? .body
+    }
+
+    func hasType(_ type: EncounterType) -> Bool {
+        encounterTypes.contains(type)
+    }
+
     var yearString: String {
         let f = DateFormatter(); f.dateFormat = "yyyy"; return f.string(from: date)
     }
 
-    static let samples: [Encounter] = [
-        Encounter(firstName: "Léa B.", date: Calendar.current.date(byAdding: .day, value: -22, to: Date())!, gender: .female, context: .friends, city: "Paris 11e", rating: 5, note: "Super soirée chez des amis. On a vraiment bien accroché.", pinOnMap: true, type: .body, latitude: 48.860, longitude: 2.378),
-        Encounter(firstName: "Jules M.", date: Calendar.current.date(byAdding: .month, value: -2, to: Date())!, gender: .male, context: .app, city: "Lyon", rating: 4, note: "Rencontre via une app, très sympa.", pinOnMap: true, type: .kiss, latitude: 45.748, longitude: 4.847),
-        Encounter(firstName: "Sophie R.", date: Calendar.current.date(byAdding: .month, value: -4, to: Date())!, gender: .female, context: .bar, city: "Bordeaux", rating: 3, note: "", pinOnMap: false, type: .preli),
-        Encounter(firstName: "Tom K.", date: Calendar.current.date(byAdding: .month, value: -7, to: Date())!, gender: .male, context: .party, city: "Paris 9e", rating: 5, note: "Soirée inoubliable.", pinOnMap: true, type: .body, latitude: 48.878, longitude: 2.337),
-        Encounter(firstName: "Camille A.", date: Calendar.current.date(byAdding: .month, value: -9, to: Date())!, gender: .nonBinary, context: .travel, city: "Ibiza", rating: 4, note: "Vacances parfaites.", pinOnMap: true, type: .kiss, latitude: 38.908, longitude: 1.433),
-    ]
 }

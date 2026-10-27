@@ -1,0 +1,23 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function ownsPrivateAttachment(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /privateSync/{uid}/attachments/{attachmentID} {
+      allow read: if ownsPrivateAttachment(uid);
+      allow create, update: if ownsPrivateAttachment(uid)
+        && attachmentID.matches('^[0-9a-f]{64}$')
+        && request.resource.size > 28
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType == 'application/octet-stream';
+      allow delete: if ownsPrivateAttachment(uid);
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

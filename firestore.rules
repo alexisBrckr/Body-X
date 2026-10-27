@@ -1,0 +1,491 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsProfile(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function signedIn() {
+      return request.auth != null
+        && !exists(
+          /databases/$(database)/documents/accountDeletionStates/$(request.auth.uid)
+        );
+    }
+
+    function pairID(firstUID, secondUID) {
+      return firstUID + '_' + secondUID;
+    }
+
+    function isBlocked(firstUID, secondUID) {
+      return exists(/databases/$(database)/documents/blocks/$(pairID(firstUID, secondUID)))
+        || exists(/databases/$(database)/documents/blocks/$(pairID(secondUID, firstUID)));
+    }
+
+    function follows(followerUID, followingUID) {
+      return exists(/databases/$(database)/documents/follows/$(pairID(followerUID, followingUID)));
+    }
+
+    function validUsernameValue(username) {
+      return username is string
+        && username.matches('^[a-z0-9_][a-z0-9._]{1,18}[a-z0-9_]$')
+        && !username.matches('.*\\.\\..*')
+        && !(username in [
+          'admin', 'administrator', 'bodyx', 'body.x', 'moderator',
+          'support', 'security', 'help', 'firebase', 'google', 'apple'
+        ]);
+    }
+
+    function validProfile(uid, data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'createdAt',
+          'schemaVersion'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'createdAt',
+          'schemaVersion'
+        ])
+        && data.uid is string
+        && data.uid == uid
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 60
+        && data.createdAt is timestamp
+        && data.schemaVersion == 1
+        && (
+          !data.keys().hasAny(['photoURL'])
+          || (data.photoURL is string && data.photoURL.size() <= 2048)
+        );
+    }
+
+    match /accountProfiles/{uid} {
+      allow get: if ownsProfile(uid);
+      allow list: if false;
+
+      allow create: if ownsProfile(uid)
+        && validProfile(uid, request.resource.data)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if ownsProfile(uid)
+        && validProfile(uid, request.resource.data)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.schemaVersion == resource.data.schemaVersion;
+
+      allow delete: if ownsProfile(uid);
+    }
+
+    function validSocialProfile(uid, data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'username', 'normalizedUsername',
+          'avatarEmoji', 'avatarColorHex', 'createdAt', 'updatedAt',
+          'schemaVersion', 'isPrivate', 'isSearchable'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'username', 'normalizedUsername',
+          'avatarEmoji', 'avatarColorHex', 'createdAt', 'updatedAt',
+          'schemaVersion', 'isPrivate', 'isSearchable'
+        ])
+        && data.uid == uid
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 60
+        && data.username is string
+        && data.username == data.normalizedUsername
+        && validUsernameValue(data.normalizedUsername)
+        && data.avatarEmoji is string
+        && data.avatarEmoji.size() <= 16
+        && data.avatarColorHex is string
+        && data.avatarColorHex.matches('^#[0-9A-Fa-f]{6}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && data.schemaVersion == 1
+        && data.isPrivate == true
+        && data.isSearchable == true;
+    }
+
+    match /socialProfiles/{uid} {
+      allow get: if signedIn()
+        && (request.auth.uid == uid || !isBlocked(request.auth.uid, uid))
+        && resource.data.isSearchable == true;
+      allow list: if false;
+
+      allow create: if ownsProfile(uid)
+        && validSocialProfile(uid, request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && getAfter(
+          /databases/$(database)/documents/usernames/$(request.resource.data.normalizedUsername)
+        ).data.uid == uid;
+
+      allow update: if ownsProfile(uid)
+        && validSocialProfile(uid, request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          request.resource.data.normalizedUsername == resource.data.normalizedUsername
+          || request.time >= resource.data.updatedAt + duration.value(24, 'h')
+        )
+        && getAfter(
+          /databases/$(database)/documents/usernames/$(request.resource.data.normalizedUsername)
+        ).data.uid == uid;
+
+      allow delete: if ownsProfile(uid);
+    }
+
+    function validUsername(username, data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'avatarEmoji',
+          'avatarColorHex', 'updatedAt', 'schemaVersion'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'avatarEmoji',
+          'avatarColorHex', 'updatedAt', 'schemaVersion'
+        ])
+        && data.uid is string
+        && data.username == username
+        && validUsernameValue(username)
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 60
+        && data.avatarEmoji is string
+        && data.avatarEmoji.size() <= 16
+        && data.avatarColorHex is string
+        && data.avatarColorHex.matches('^#[0-9A-Fa-f]{6}$')
+        && data.updatedAt == request.time
+        && data.schemaVersion == 1;
+    }
+
+    match /usernames/{username} {
+      allow get: if signedIn()
+        && !isBlocked(request.auth.uid, resource.data.uid);
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.auth.uid == request.resource.data.uid
+        && validUsername(username, request.resource.data)
+        && getAfter(
+          /databases/$(database)/documents/socialProfiles/$(request.auth.uid)
+        ).data.normalizedUsername == username;
+
+      allow update: if signedIn()
+        && request.auth.uid == resource.data.uid
+        && request.resource.data.uid == resource.data.uid
+        && validUsername(username, request.resource.data)
+        && getAfter(
+          /databases/$(database)/documents/socialProfiles/$(request.auth.uid)
+        ).data.normalizedUsername == username;
+
+      allow delete: if signedIn()
+        && request.auth.uid == resource.data.uid
+        && (
+          !existsAfter(/databases/$(database)/documents/socialProfiles/$(request.auth.uid))
+          || getAfter(
+            /databases/$(database)/documents/socialProfiles/$(request.auth.uid)
+          ).data.normalizedUsername != username
+        );
+    }
+
+    function validFollowRequest(data) {
+      return data.keys().hasAll([
+          'requesterUID', 'targetUID', 'state', 'createdAt', 'schemaVersion'
+        ])
+        && data.keys().hasOnly([
+          'requesterUID', 'targetUID', 'state', 'createdAt', 'schemaVersion'
+        ])
+        && data.requesterUID is string
+        && data.targetUID is string
+        && data.requesterUID != data.targetUID
+        && data.state == 'pending'
+        && data.createdAt == request.time
+        && data.schemaVersion == 1;
+    }
+
+    match /followRequests/{requestID} {
+      allow get, list: if signedIn()
+        && request.auth.uid in [resource.data.requesterUID, resource.data.targetUID]
+        && !isBlocked(resource.data.requesterUID, resource.data.targetUID);
+
+      // New requests pass through sendFollowRequest for server-side rate limits.
+      allow create: if false;
+
+      allow update: if false;
+      allow delete: if signedIn()
+        && request.auth.uid in [resource.data.requesterUID, resource.data.targetUID];
+    }
+
+    function validFollow(data) {
+      return data.keys().hasAll([
+          'followerUID', 'followingUID', 'createdAt', 'schemaVersion'
+        ])
+        && data.keys().hasOnly([
+          'followerUID', 'followingUID', 'createdAt', 'schemaVersion'
+        ])
+        && data.followerUID is string
+        && data.followingUID is string
+        && data.followerUID != data.followingUID
+        && data.createdAt == request.time
+        && data.schemaVersion == 1;
+    }
+
+    match /follows/{followID} {
+      allow get, list: if signedIn()
+        && request.auth.uid in [resource.data.followerUID, resource.data.followingUID]
+        && !isBlocked(resource.data.followerUID, resource.data.followingUID);
+
+      allow create: if signedIn()
+        && request.auth.uid == request.resource.data.followingUID
+        && followID == pairID(
+          request.resource.data.followerUID,
+          request.resource.data.followingUID
+        )
+        && validFollow(request.resource.data)
+        && !isBlocked(
+          request.resource.data.followerUID,
+          request.resource.data.followingUID
+        )
+        && get(
+          /databases/$(database)/documents/followRequests/$(followID)
+        ).data.requesterUID == request.resource.data.followerUID
+        && get(
+          /databases/$(database)/documents/followRequests/$(followID)
+        ).data.targetUID == request.resource.data.followingUID;
+
+      allow update: if false;
+      allow delete: if signedIn()
+        && request.auth.uid in [resource.data.followerUID, resource.data.followingUID];
+    }
+
+    function validBlock(data) {
+      return data.keys().hasAll([
+          'blockerUID', 'blockedUID', 'createdAt', 'schemaVersion'
+        ])
+        && data.keys().hasOnly([
+          'blockerUID', 'blockedUID', 'createdAt', 'schemaVersion'
+        ])
+        && data.blockerUID is string
+        && data.blockedUID is string
+        && data.blockerUID != data.blockedUID
+        && data.createdAt == request.time
+        && data.schemaVersion == 1;
+    }
+
+    match /blocks/{blockID} {
+      allow get, list: if signedIn() && request.auth.uid == resource.data.blockerUID;
+      // Block mutations pass through manageSocialBlock to revoke related access atomically.
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    function validPrivacySettings(uid, data) {
+      return data.keys().hasAll([
+          'ownerUID', 'bodyCount', 'preliCount', 'kissCount',
+          'uniquePeopleCount', 'currentYearCount', 'averageRating',
+          'monthlyTrend', 'activityHeatmap', 'contextBreakdown',
+          'topCity', 'updatedAt', 'schemaVersion'
+        ])
+        && data.keys().hasOnly([
+          'ownerUID', 'bodyCount', 'preliCount', 'kissCount',
+          'uniquePeopleCount', 'currentYearCount', 'averageRating',
+          'monthlyTrend', 'activityHeatmap', 'contextBreakdown',
+          'topCity', 'updatedAt', 'schemaVersion'
+        ])
+        && data.ownerUID == uid
+        && data.bodyCount is bool
+        && data.preliCount is bool
+        && data.kissCount is bool
+        && data.uniquePeopleCount is bool
+        && data.currentYearCount is bool
+        && data.averageRating is bool
+        && data.monthlyTrend is bool
+        && data.activityHeatmap is bool
+        && data.contextBreakdown is bool
+        && data.topCity is bool
+        && data.updatedAt == request.time
+        && data.schemaVersion == 1;
+    }
+
+    match /statisticsPrivacy/{uid} {
+      allow get: if ownsProfile(uid);
+      allow list: if false;
+      allow create, update: if ownsProfile(uid)
+        && validPrivacySettings(uid, request.resource.data);
+      allow delete: if ownsProfile(uid);
+    }
+
+    function statisticAllowed(uid, data, field) {
+      return !data.keys().hasAny([field])
+        || getAfter(
+          /databases/$(database)/documents/statisticsPrivacy/$(uid)
+        ).data[field] == true;
+    }
+
+    function validSharedStatistics(uid, data) {
+      return data.keys().hasAll(['ownerUID', 'updatedAt', 'schemaVersion'])
+        && data.keys().hasOnly([
+          'ownerUID', 'updatedAt', 'schemaVersion',
+          'bodyCount', 'preliCount', 'kissCount', 'uniquePeopleCount',
+          'currentYearCount', 'averageRating', 'monthlyTrend',
+          'activityHeatmap', 'contextBreakdown', 'topCity'
+        ])
+        && data.ownerUID == uid
+        && data.updatedAt == request.time
+        && data.schemaVersion == 1
+        && (!data.keys().hasAny(['bodyCount']) || (data.bodyCount is int && data.bodyCount >= 0))
+        && (!data.keys().hasAny(['preliCount']) || (data.preliCount is int && data.preliCount >= 0))
+        && (!data.keys().hasAny(['kissCount']) || (data.kissCount is int && data.kissCount >= 0))
+        && (!data.keys().hasAny(['uniquePeopleCount']) || (data.uniquePeopleCount is int && data.uniquePeopleCount >= 0))
+        && (!data.keys().hasAny(['currentYearCount']) || (data.currentYearCount is int && data.currentYearCount >= 0))
+        && (!data.keys().hasAny(['averageRating']) || (data.averageRating is number && data.averageRating >= 0 && data.averageRating <= 5))
+        && (!data.keys().hasAny(['monthlyTrend']) || (data.monthlyTrend is map && data.monthlyTrend.size() <= 36))
+        && (!data.keys().hasAny(['activityHeatmap']) || (data.activityHeatmap is map && data.activityHeatmap.size() <= 84))
+        && (!data.keys().hasAny(['contextBreakdown']) || (data.contextBreakdown is map && data.contextBreakdown.size() <= 8))
+        && (!data.keys().hasAny(['topCity']) || (data.topCity is string && data.topCity.size() <= 80))
+        && statisticAllowed(uid, data, 'bodyCount')
+        && statisticAllowed(uid, data, 'preliCount')
+        && statisticAllowed(uid, data, 'kissCount')
+        && statisticAllowed(uid, data, 'uniquePeopleCount')
+        && statisticAllowed(uid, data, 'currentYearCount')
+        && statisticAllowed(uid, data, 'averageRating')
+        && statisticAllowed(uid, data, 'monthlyTrend')
+        && statisticAllowed(uid, data, 'activityHeatmap')
+        && statisticAllowed(uid, data, 'contextBreakdown')
+        && statisticAllowed(uid, data, 'topCity');
+    }
+
+    match /sharedStatistics/{uid} {
+      allow get: if ownsProfile(uid)
+        || (
+          signedIn()
+          && follows(request.auth.uid, uid)
+          && !isBlocked(request.auth.uid, uid)
+        );
+      allow list: if false;
+      allow create, update: if ownsProfile(uid)
+        && validSharedStatistics(uid, request.resource.data);
+      allow delete: if ownsProfile(uid);
+    }
+
+    match /socialCounters/{uid} {
+      allow get: if ownsProfile(uid)
+        || (
+          signedIn()
+          && follows(request.auth.uid, uid)
+          && !isBlocked(request.auth.uid, uid)
+        );
+      allow list, create, update, delete: if false;
+    }
+
+    match /reports/{reportID} {
+      allow read, create, update, delete: if false;
+    }
+
+    match /accountDeletionStates/{uid} {
+      allow read, write: if false;
+    }
+
+    match /serverRateLimits/{documentID} {
+      allow read, write: if false;
+    }
+
+    match /followCooldowns/{documentID} {
+      allow read, write: if false;
+    }
+
+    function ownsPrivateSync(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validKeyEnvelope(uid, data) {
+      return data.keys().hasAll([
+          'ownerUID', 'version', 'kdf', 'iterations', 'salt',
+          'wrappedKey', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUID', 'version', 'kdf', 'iterations', 'salt',
+          'wrappedKey', 'createdAt'
+        ])
+        && data.ownerUID == uid
+        && data.version == 1
+        && data.kdf == 'PBKDF2-HMAC-SHA256'
+        && data.iterations is int
+        && data.iterations >= 100000
+        && data.iterations <= 2000000
+        && data.salt is bytes
+        && data.salt.size() >= 16
+        && data.salt.size() <= 64
+        && data.wrappedKey is bytes
+        && data.wrappedKey.size() >= 48
+        && data.wrappedKey.size() <= 256
+        && data.createdAt is timestamp;
+    }
+
+    function validEncryptedRecord(uid, data) {
+      return data.keys().hasAll([
+          'ownerUID', 'schemaVersion', 'kind', 'revision', 'modifiedAt',
+          'isDeleted', 'ciphertext', 'ciphertextSize'
+        ])
+        && data.keys().hasOnly([
+          'ownerUID', 'schemaVersion', 'kind', 'revision', 'modifiedAt',
+          'isDeleted', 'ciphertext', 'ciphertextSize'
+        ])
+        && data.ownerUID == uid
+        && data.schemaVersion == 1
+        && data.kind in ['person', 'encounter', 'profile']
+        && data.revision is int
+        && data.revision > 0
+        && data.revision <= 2147483647
+        && data.modifiedAt is timestamp
+        && data.modifiedAt <= request.time + duration.value(10, 'm')
+        && data.isDeleted is bool
+        && data.ciphertext is bytes
+        && data.ciphertextSize is int
+        && data.ciphertextSize == data.ciphertext.size()
+        && data.ciphertextSize >= 28
+        && data.ciphertextSize <= 850000;
+    }
+
+    match /privateSync/{uid} {
+      allow read, write: if false;
+
+      match /configuration/keyEnvelope {
+        allow get: if ownsPrivateSync(uid);
+        allow list: if false;
+        allow create: if ownsPrivateSync(uid)
+          && validKeyEnvelope(uid, request.resource.data);
+        // Replacing a recovery envelope requires a trusted account-recovery flow.
+        allow update: if false;
+        allow delete: if ownsPrivateSync(uid);
+      }
+
+      match /configuration/{otherDocument} {
+        allow read, write: if false;
+      }
+
+      match /records/{recordID} {
+        allow get, list: if ownsPrivateSync(uid);
+        allow create: if ownsPrivateSync(uid)
+          && recordID.matches('^[0-9a-f]{64}$')
+          && validEncryptedRecord(uid, request.resource.data)
+          && request.resource.data.revision == 1;
+        allow update: if ownsPrivateSync(uid)
+          && recordID.matches('^[0-9a-f]{64}$')
+          && validEncryptedRecord(uid, request.resource.data)
+          && request.resource.data.ownerUID == resource.data.ownerUID
+          && request.resource.data.schemaVersion == resource.data.schemaVersion
+          && request.resource.data.kind == resource.data.kind
+          && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if ownsPrivateSync(uid);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

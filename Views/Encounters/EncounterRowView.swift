@@ -18,7 +18,7 @@ struct EncounterRowView: View {
             AvatarView(
                 initials: encounter.initials,
                 gender: encounter.gender,
-                encounterType: encounter.type ?? .body,
+                encounterType: encounter.primaryType,
                 photoDataBase64: encounter.photoDataBase64,
                 customEmoji: encounter.customEmoji,
                 customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
