@@ -96,7 +96,8 @@ nonisolated final class MemoryJournalKeyStore: JournalKeyStore {
     func remove(for uid: String) { keys[uid] = nil }
 }
 
-/// Clé du journal dans le Keychain de cet appareil uniquement (jamais iCloud).
+/// Clé du journal dans le Trousseau iCloud : elle suit l'identifiant Apple de l'utilisateur sur ses
+/// appareils, chiffrée de bout en bout par Apple (ni Body X ni Supabase ne peuvent la lire).
 nonisolated final class KeychainJournalKeyStore: JournalKeyStore {
     struct KeychainError: Error { let status: OSStatus }
     private let service = "com.bodyx.sync"
@@ -104,7 +105,8 @@ nonisolated final class KeychainJournalKeyStore: JournalKeyStore {
     private func query(_ uid: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
-         kSecAttrAccount as String: "journal.key." + uid]
+         kSecAttrAccount as String: "journal.key." + uid,
+         kSecAttrSynchronizable as String: kSecAttrSynchronizableAny]
     }
 
     func key(for uid: String) -> SymmetricKey? {
@@ -121,7 +123,8 @@ nonisolated final class KeychainJournalKeyStore: JournalKeyStore {
         remove(for: uid)
         var q = query(uid)
         q[kSecValueData as String] = key.withUnsafeBytes { Data($0) }
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        q[kSecAttrSynchronizable as String] = kCFBooleanTrue
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         let status = SecItemAdd(q as CFDictionary, nil)
         guard status == errSecSuccess else { throw KeychainError(status: status) }
     }

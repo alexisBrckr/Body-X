@@ -156,11 +156,11 @@ extension AccountSectionView {
 
     fileprivate func recoveryCodeCard(_ code: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.text("Ton code de récupération", "Your recovery code")).font(.headline)
+            Text(L10n.text("Ton code de secours", "Your backup code")).font(.headline)
             Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
             Text(L10n.text(
-                "Note-le dans un endroit sûr. Il est affiché une seule fois. Sans lui, tu ne pourras pas ajouter un nouvel appareil, et personne, pas même nous, ne peut le retrouver.",
-                "Write it down somewhere safe. It is shown only once. Without it you cannot add a new device, and nobody, not even us, can recover it."))
+                "Tes appareils partagent la clé via le Trousseau iCloud : tu n'as rien à saisir. Ce code ne sert que si le Trousseau iCloud est désactivé. Note-le en lieu sûr : il est affiché une seule fois et personne ne peut le retrouver.",
+                "Your devices share the key through iCloud Keychain: nothing to type. This code is only needed if iCloud Keychain is off. Keep it safe: it is shown once and nobody can recover it."))
                 .font(.footnote).foregroundColor(.secondary)
             Button(L10n.text("J'ai noté mon code", "I saved my code")) { sync.recoveryCodeToShow = nil }
                 .buttonStyle(.borderedProminent).tint(.themeAccent)

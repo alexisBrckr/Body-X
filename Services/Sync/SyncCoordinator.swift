@@ -69,7 +69,10 @@ final class SyncCoordinator: ObservableObject {
 
     private func evaluate() async {
         guard let account, let remote = makeRemote(account, session) else { status = .unavailable; return }
-        if keyStore.key(for: account.uid) != nil { status = .ready; await syncNow(); return }
+        if let key = keyStore.key(for: account.uid) {
+            try? keyStore.save(key, for: account.uid)   // migre une ancienne clé locale vers le Trousseau iCloud
+            status = .ready; await syncNow(); return
+        }
         status = .checking
         do {
             status = try await remote.fetchKeyBundle() == nil ? .needsSetup : .needsRecoveryCode
