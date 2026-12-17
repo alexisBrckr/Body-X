@@ -30,6 +30,8 @@ enum AccountError: Error, Equatable {
     case invalidCredentials
     case emailAlreadyInUse
     case weakPassword
+    /// Compte créé, mais l'e-mail doit être confirmé avant la première connexion.
+    case emailConfirmationRequired
     case network
     case cancelled
     case unknown
