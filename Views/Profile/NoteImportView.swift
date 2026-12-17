@@ -5,6 +5,8 @@ import SwiftUI
 struct NoteImportView: View {
     @EnvironmentObject private var vm: EncounterViewModel
     @Environment(\.dismiss) private var dismiss
+    /// Appelé si le texte collé est une note exportée par Body X (restauration exacte plutôt qu'analyse).
+    var onBodyXNote: ((String) -> Void)? = nil
 
     @State private var text = ""
     @State private var drafts: [NoteDraft] = []
@@ -135,6 +137,10 @@ struct NoteImportView: View {
         isAnalyzing = true
         defer { isAnalyzing = false }
         let source = String(text.prefix(60_000))
+        if let onBodyXNote, text.contains("BODY X · Mon journal") || text.contains("BODY X · My journal") {
+            onBodyXNote(text)
+            return
+        }
         var result: [NoteDraft]?
         if useAI, NoteAIExtractor.isAvailable { result = await NoteAIExtractor.extract(from: source) }
         usedAI = result != nil && !(result?.isEmpty ?? true)

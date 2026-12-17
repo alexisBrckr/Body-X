@@ -109,7 +109,7 @@ extension ProfileView {
         )
     }
 
-    private func parseReadableBackupNote(data: Data) throws -> BodyXTransferFile {
+    func parseReadableBackupNote(data: Data) throws -> BodyXTransferFile {
         guard let text = String(data: data, encoding: .utf8) else {
             throw BackupImportError.unreadableFile
         }

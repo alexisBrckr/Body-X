@@ -16,11 +16,9 @@ extension ProfileView {
         do {
             let timestamp = backupFileTimestamp()
             let markdown = makeBackupMarkdown()
-            let noteURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("BodyX-Note-\(timestamp).txt")
-            try Data(markdown.utf8).write(to: noteURL, options: [.atomic, .completeFileProtection])
-
-            backupShareItems = [noteURL]
+            _ = timestamp
+            // Partagé comme texte (et non comme fichier) : « Notes » crée alors une vraie note lisible.
+            backupShareItems = [markdown]
             showBackupShareSheet = true
         } catch {
             showBackupAlert(

@@ -44,7 +44,7 @@ struct ProfileView: View {
     @State var showBackupShareSheet = false
     @State var showBackupImporter = false
     @State var showImportConfirmation = false
-    @State var backupShareItems: [URL] = []
+    @State var backupShareItems: [Any] = []
     @State var pendingImportBackup: BodyXTransferFile?
     @State var backupAlertTitle = ""
     @State var backupErrorMessage = ""
@@ -204,7 +204,20 @@ struct ProfileView: View {
                 refreshAuthenticationMethods()
             }
         }
-            .sheet(isPresented: $showNoteImport) { NoteImportView() }
+            .sheet(isPresented: $showNoteImport) {
+                NoteImportView(onBodyXNote: { text in
+                    // Une note exportée par Body X : même procédure que « Restaurer depuis un fichier » (avec confirmation).
+                    do {
+                        let file = try parseReadableBackupNote(data: Data(text.utf8))
+                        pendingImportBackup = file
+                        showNoteImport = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showImportConfirmation = true }
+                    } catch {
+                        showBackupAlert(title: L10n.text("Import impossible", "Import unavailable"),
+                                        message: backupImportErrorMessage(from: error))
+                    }
+                })
+            }
             .sheet(isPresented: $showPasscodeSetup) {
                 passcodeSetupSheet
             }
@@ -474,9 +487,23 @@ struct ProfileView: View {
             }
                 Section {
                     Button {
+                        exportBackupNote()
+                    } label: {
+                        Label(L10n.text("Exporter en note lisible", "Export as readable note"), systemImage: "note.text.badge.plus")
+                    }
+                    .foregroundColor(.themeAccent)
+                    .disabled(vm.encounters.isEmpty)
+                } header: {
+                    Text(L10n.text("Note", "Note"))
+                } footer: {
+                    Text(L10n.text("Texte mis en forme, à enregistrer dans Notes.", "Formatted text, to save in Notes."))
+                }
+
+                Section {
+                    Button {
                         exportTransferFile()
                     } label: {
-                        Label(L10n.text("Exporter les données", "Export data"), systemImage: "externaldrive.fill")
+                        Label(L10n.text("Sauvegarde complète (fichier)", "Full backup (file)"), systemImage: "externaldrive.fill")
                     }
                     .foregroundColor(.themeAccent)
                     .disabled(vm.encounters.isEmpty)
@@ -484,23 +511,13 @@ struct ProfileView: View {
                     Button {
                         showBackupImporter = true
                     } label: {
-                        Label(L10n.text("Récupérer depuis un fichier", "Restore from file"), systemImage: "square.and.arrow.down")
+                        Label(L10n.text("Restaurer depuis un fichier", "Restore from file"), systemImage: "square.and.arrow.down")
                     }
                     .foregroundColor(.themeAccent)
-
-                    Button {
-                        exportBackupNote()
-                    } label: {
-                        Label(L10n.text("Créer une note de sauvegarde", "Create backup note"), systemImage: "square.and.arrow.up")
-                    }
-                    .foregroundColor(.themeAccent)
-                    .disabled(vm.encounters.isEmpty)
-
-                    Text(L10n.text("Garde ces fichiers en lieu sûr.", "Keep these files somewhere safe."))
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
                 } header: {
                     Text(L10n.text("Sauvegarde", "Backup"))
+                } footer: {
+                    Text(L10n.text("Fichier technique, à garder en lieu sûr.", "Technical file, keep it somewhere safe."))
                 }
 
                 Section {

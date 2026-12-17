@@ -273,15 +273,15 @@ private struct PrivacyPolicyText: View {
 }
 
 struct ActivityShareSheet: UIViewControllerRepresentable {
-    let activityItems: [URL]
+    let activityItems: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(
-            activityItems: activityItems.map { $0 as Any },
+            activityItems: activityItems,
             applicationActivities: nil
         )
         // L'export est en clair : on le supprime dès que le partage est terminé ou annulé.
-        let urls = activityItems
+        let urls = activityItems.compactMap { $0 as? URL }
         controller.completionWithItemsHandler = { _, _, _, _ in
             urls.forEach { try? FileManager.default.removeItem(at: $0) }
         }
