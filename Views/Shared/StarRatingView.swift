@@ -83,7 +83,7 @@ enum RatingCriterion: String, CaseIterable, Identifiable {
         }
     }
 
-    static let defaultEnabled: Set<RatingCriterion> = [.overall, .beauty, .feeling, .kiss]
+    static let defaultEnabled: Set<RatingCriterion> = [.overall, .beauty, .feeling]
     static let storageKey = "settings.ratingCriteria"
 
     /// Critères activés dans le Profil, dans l'ordre du catalogue. « Globale » est toujours disponible si rien n'est choisi.
