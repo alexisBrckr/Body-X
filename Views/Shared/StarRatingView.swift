@@ -48,6 +48,9 @@ struct StarRatingView: View {
                     .foregroundColor(state.isSelected ? color : Color(.systemGray4))
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.text("Note", "Rating"))
+        .accessibilityValue("\(RatingScale.formatted(rating)) / 5")
     }
 
     private func starState(for position: Int) -> StarState {
@@ -91,6 +94,19 @@ struct StarPickerView: View {
                 .frame(width: size, height: size)
                 .accessibilityLabel(L10n.text("\(RatingScale.formatted(Double(i))) étoiles", "\(RatingScale.formatted(Double(i))) stars"))
                 .animation(.easeInOut(duration: 0.15), value: rating)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.text("Note", "Rating"))
+        .accessibilityValue("\(RatingScale.formatted(rating)) / 5")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                rating = min(RatingScale.maximum, rating + RatingScale.step)
+            case .decrement:
+                rating = max(RatingScale.minimum, rating - RatingScale.step)
+            @unknown default:
+                break
             }
         }
     }

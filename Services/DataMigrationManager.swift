@@ -7,13 +7,14 @@ enum DataLoadingState: Equatable {
     case migrationRequired(fromVersion: Int)
     case migrationSucceeded(fromVersion: Int)
     case recoveryRequired
+    case missingEncryptionKey
     case decryptionError
     case decodingError
     case incompatibleFutureVersion(Int)
 
     var preventsWrites: Bool {
         switch self {
-        case .recoveryRequired, .decryptionError, .decodingError, .incompatibleFutureVersion:
+        case .recoveryRequired, .missingEncryptionKey, .decryptionError, .decodingError, .incompatibleFutureVersion:
             return true
         default:
             return false
@@ -22,6 +23,7 @@ enum DataLoadingState: Equatable {
 }
 
 enum DataMigrationError: Error, Equatable {
+    case missingEncryptionKey
     case decryption
     case decoding
     case invalidRelations
@@ -102,7 +104,9 @@ final class DataMigrationManager {
             decrypted = data
         } catch let error as SecureStorageError {
             switch error {
-            case .decryptionFailed, .invalidEncryptedFile, .missingKeyForExistingData:
+            case .missingKeyForExistingData:
+                throw DataMigrationError.missingEncryptionKey
+            case .decryptionFailed, .invalidEncryptedFile:
                 throw DataMigrationError.decryption
             default:
                 throw DataMigrationError.storage(error)
