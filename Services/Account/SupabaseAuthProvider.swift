@@ -3,7 +3,7 @@ import Security
 
 /// Adaptateur Supabase Auth (GoTrue) via l'API REST, sans dépendance externe.
 /// Ne manipule que l'identité : aucune donnée du journal ne passe ici.
-actor SupabaseAuthProvider: AuthProvider {
+nonisolated actor SupabaseAuthProvider: AuthProvider {
     private let config: SupabaseConfig
     private let urlSession: URLSession
     private let sessionStore: AuthSessionStore
@@ -114,8 +114,8 @@ actor SupabaseAuthProvider: AuthProvider {
         return data
     }
 
-    static func mapError(status: Int, data: Data) -> AccountError {
-        struct Body: Decodable { let error_code: String? }
+    nonisolated static func mapError(status: Int, data: Data) -> AccountError {
+        nonisolated struct Body: Decodable { let error_code: String? }
         let code = (try? JSONDecoder().decode(Body.self, from: data))?.error_code
         switch code {
         case "invalid_credentials": return .invalidCredentials
@@ -126,7 +126,7 @@ actor SupabaseAuthProvider: AuthProvider {
         }
     }
 
-    private static let decoder: JSONDecoder = {
+    private nonisolated static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return decoder
@@ -135,9 +135,9 @@ actor SupabaseAuthProvider: AuthProvider {
 
 // MARK: - Session persistée
 
-struct StoredSession: Codable, Equatable {
-    struct User: Codable, Equatable {
-        struct AppMetadata: Codable, Equatable { var providers: [String]? }
+nonisolated struct StoredSession: Codable, Equatable {
+    nonisolated struct User: Codable, Equatable {
+        nonisolated struct AppMetadata: Codable, Equatable { var providers: [String]? }
         let id: String
         let email: String?
         let emailConfirmedAt: String?
@@ -181,14 +181,14 @@ struct StoredSession: Codable, Equatable {
     }
 }
 
-protocol AuthSessionStore: Sendable {
+nonisolated protocol AuthSessionStore: Sendable {
     func load() -> StoredSession?
     func save(_ session: StoredSession) throws
     func clear()
 }
 
 /// Session stockée dans le Keychain de l'appareil uniquement (jamais synchronisée iCloud).
-struct KeychainAuthSessionStore: AuthSessionStore {
+nonisolated struct KeychainAuthSessionStore: AuthSessionStore {
     struct KeychainError: Error { let status: OSStatus }
     private let service = "com.bodyx.account"
     private let account = "auth.session"

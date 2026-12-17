@@ -3,13 +3,13 @@ import Security
 
 /// Mémorise à quel compte le journal de cet appareil est rattaché (au plus un).
 /// Stocké hors du journal chiffré pour ne pas modifier son format.
-protocol AccountLinkStore: AnyObject {
+nonisolated protocol AccountLinkStore: AnyObject {
     func linkedUID() -> String?
     func link(uid: String) throws
     func unlink() throws
 }
 
-final class MemoryAccountLinkStore: AccountLinkStore {
+nonisolated final class MemoryAccountLinkStore: AccountLinkStore {
     private var uid: String?
     init(uid: String? = nil) { self.uid = uid }
     func linkedUID() -> String? { uid }
@@ -17,7 +17,7 @@ final class MemoryAccountLinkStore: AccountLinkStore {
     func unlink() throws { uid = nil }
 }
 
-final class KeychainAccountLinkStore: AccountLinkStore {
+nonisolated final class KeychainAccountLinkStore: AccountLinkStore {
     struct KeychainError: Error { let status: OSStatus }
 
     private let service = "com.bodyx.account"
