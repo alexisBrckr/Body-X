@@ -2,7 +2,7 @@ import Foundation
 
 /// Frontière avec le backend d'authentification (Supabase). Le reste de l'app
 /// ne parle qu'à ce protocole, via `SessionCoordinator`.
-protocol AuthProvider: Sendable {
+nonisolated protocol AuthProvider: Sendable {
     /// Compte de la session enregistrée, lu localement (sans réseau).
     func restoredAccount() async -> AccountInfo?
     func signIn(email: String, password: String) async throws -> AccountInfo

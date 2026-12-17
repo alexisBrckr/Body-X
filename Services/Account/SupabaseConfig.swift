@@ -2,7 +2,7 @@ import Foundation
 
 /// Lit l'URL et la clé publique depuis Info.plist (alimentées par `Config/Supabase.xcconfig`).
 /// Si la configuration est absente, l'app reste 100 % locale : aucun compte n'est proposé.
-struct SupabaseConfig: Equatable {
+nonisolated struct SupabaseConfig: Equatable {
     let url: URL
     let publishableKey: String
 
