@@ -7,12 +7,21 @@ struct KPICard: View {
     let value: String
     let label: String
     var detail: String? = nil
+    /// Emoji de l'app (🔥 😘 ✨) : remplace le symbole quand il est fourni.
+    var emoji: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 18))
-                .foregroundColor(color)
+            if let emoji {
+                Text(emoji)
+                    .font(.system(size: 20))
+                    .frame(height: 22, alignment: .leading)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 18))
+                    .foregroundColor(color)
+                    .frame(height: 22, alignment: .leading)
+            }
             Text(value)
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundColor(.primary)
@@ -76,7 +85,7 @@ struct MonthlyEvolutionChartView: View {
                     HStack(spacing: 8) {
                         ForEach(visibleTypes, id: \.self) { type in
                             MonthlyTypeChip(
-                                title: shortTitle(for: type),
+                                title: "\(type.emoji) \(shortTitle(for: type))",
                                 count: count(for: type, in: displayedMonth),
                                 color: statsColor(for: type)
                             )
@@ -157,7 +166,7 @@ struct MonthlyEvolutionChartView: View {
                         Circle()
                             .fill(statsColor(for: type))
                             .frame(width: 8, height: 8)
-                        Text(shortTitle(for: type))
+                        Text("\(type.emoji) \(shortTitle(for: type))")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.secondary)
                     }
@@ -503,5 +512,108 @@ private func shortTitle(for type: EncounterType) -> String {
     case .body: return "Body"
     case .preli: return "Preli"
     case .kiss: return "Kiss"
+    }
+}
+
+
+// MARK: - Insights
+
+struct StatsInsights {
+    let encounters: [Encounter]
+    private let calendar = Calendar.current
+
+    init(encounters: [Encounter]) { self.encounters = encounters }
+
+    var daysSinceLast: Int? {
+        guard let last = encounters.map(\.date).max() else { return nil }
+        return max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: Date())).day ?? 0)
+    }
+
+    var perMonth: Double? {
+        guard let first = encounters.map(\.date).min() else { return nil }
+        let months = max(1, calendar.dateComponents([.month], from: first, to: Date()).month ?? 0)
+        return Double(encounters.count) / Double(months)
+    }
+
+    var bestMonth: (date: Date, count: Int)? {
+        let grouped = Dictionary(grouping: encounters) { e -> Date in
+            calendar.date(from: calendar.dateComponents([.year, .month], from: e.date)) ?? e.date
+        }
+        guard let best = grouped.max(by: { $0.value.count < $1.value.count }) else { return nil }
+        return (best.key, best.value.count)
+    }
+
+    /// Comptes par jour de semaine, dans l'ordre du calendrier de l'utilisateur.
+    var weekdayCounts: [Int] {
+        var counts = Array(repeating: 0, count: 7)
+        for e in encounters {
+            let weekday = calendar.component(.weekday, from: e.date) - 1
+            let index = (weekday - (calendar.firstWeekday - 1) + 7) % 7
+            counts[index] += 1
+        }
+        return counts
+    }
+
+    var meetAgainPercent: Int? {
+        guard !encounters.isEmpty else { return nil }
+        let yes = encounters.filter(\.wouldMeetAgain).count
+        return Int((Double(yes) / Double(encounters.count) * 100).rounded())
+    }
+
+    /// Personnes revues : au moins deux rencontres avec la même personne.
+    var repeatPeople: Int {
+        Dictionary(grouping: encounters.compactMap(\.personId), by: { $0 }).values.filter { $0.count >= 2 }.count
+    }
+
+    var longestGapDays: Int? {
+        let days = Set(encounters.map { calendar.startOfDay(for: $0.date) }).sorted()
+        guard days.count >= 2 else { return nil }
+        return zip(days, days.dropFirst()).map { calendar.dateComponents([.day], from: $0, to: $1).day ?? 0 }.max()
+    }
+
+    var topCities: [(city: String, count: Int)] {
+        let cities = encounters.map { $0.city.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let grouped = Dictionary(grouping: cities, by: { $0 }).mapValues(\.count)
+        return grouped.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+            .prefix(3).map { ($0.key, $0.value) }
+    }
+}
+
+struct WeekdayBarsView: View {
+    let counts: [Int]
+
+    private var labels: [String] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
+        let symbols = formatter.shortWeekdaySymbols ?? ["S", "M", "T", "W", "T", "F", "S"]
+        let start = min(max(0, Calendar.current.firstWeekday - 1), symbols.count - 1)
+        return Array(symbols[start...]) + Array(symbols[..<start])
+    }
+
+    var body: some View {
+        let maxCount = max(1, counts.max() ?? 0)
+        HStack(alignment: .bottom, spacing: 10) {
+            ForEach(Array(counts.enumerated()), id: \.offset) { index, count in
+                VStack(spacing: 6) {
+                    Text(count > 0 ? "\(count)" : "")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(height: 12)
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(.systemGray6))
+                            .frame(height: 90)
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(count == counts.max() && count > 0 ? Color.themeAccent : Color.themeAccent.opacity(0.45))
+                            .frame(height: max(count > 0 ? 5 : 0, 90 * CGFloat(count) / CGFloat(maxCount)))
+                    }
+                    Text(labels[index].prefix(3).capitalized)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
     }
 }
