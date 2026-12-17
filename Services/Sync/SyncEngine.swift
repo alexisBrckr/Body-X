@@ -74,6 +74,7 @@ nonisolated struct SyncEngine: Sendable {
         // 3. Réception.
         var changes = JournalChanges()
         var undecryptable = 0
+        let localIDs = Set(snapshot.persons.map(\.id) + snapshot.encounters.map(\.id))
         var cursor = state.cursor
         while true {
             let page = try await remote.pull(after: cursor, limit: pageSize)
@@ -86,8 +87,11 @@ nonisolated struct SyncEngine: Sendable {
                     let plain = try JournalCrypto.open(record.payload, recordID: record.recordID,
                                                        kind: record.kind, key: key)
                     if record.deleted {
-                        if record.kind == "person" { changes.deletedPersonIDs.insert(record.recordID) }
-                        else { changes.deletedEncounterIDs.insert(record.recordID) }
+                        // Une suppression ne compte que si l'élément existe ici : sinon il n'y a rien à effacer.
+                        if localIDs.contains(record.recordID) {
+                            if record.kind == "person" { changes.deletedPersonIDs.insert(record.recordID) }
+                            else { changes.deletedEncounterIDs.insert(record.recordID) }
+                        }
                         state.records[id] = .init(hash: "", modifiedAt: record.modifiedAt,
                                                   kind: record.kind, deleted: true)
                     } else if record.kind == "person" {
