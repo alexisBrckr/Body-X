@@ -149,7 +149,9 @@ private struct FriendsHome: View {
         ScrollView {
             LazyVStack(spacing: 18) {
                 ProfileHeader(profile: social.profile, followers: acceptedFollowers.count,
-                              following: social.following.filter { $0.status == .accepted }.count)
+                              following: social.following.filter { $0.status == .accepted }.count,
+                              sharedCount: social.sharing.enabled.count,
+                              onEdit: { showEdit = true }, onShare: { showSharing = true })
 
                 if searchText.trimmingCharacters(in: .whitespaces).count >= 1 {
                     SearchResults(text: searchText)
@@ -190,22 +192,12 @@ private struct FriendsHome: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button { showEdit = true } label: {
-                        Label(L10n.text("Modifier le profil", "Edit profile"), systemImage: "pencil")
+                if let profile = social.profile {
+                    ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
+                        Image(systemName: "square.and.arrow.up")
                     }
-                    Button { showSharing = true } label: {
-                        Label(L10n.text("Statistiques partagées", "Shared statistics"), systemImage: "slider.horizontal.3")
-                    }
-                    if let profile = social.profile {
-                        ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
-                            Label(L10n.text("Partager le profil", "Share profile"), systemImage: "square.and.arrow.up")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                    .accessibilityLabel(L10n.text("Partager le profil", "Share profile"))
                 }
-                .accessibilityLabel(L10n.text("Options du profil", "Profile options"))
             }
         }
         .sheet(isPresented: $showSharing) { SharingSettingsView() }
@@ -436,6 +428,9 @@ private struct ProfileHeader: View {
     let profile: SocialProfile?
     let followers: Int
     let following: Int
+    let sharedCount: Int
+    let onEdit: () -> Void
+    let onShare: () -> Void
 
     private var initials: String {
         String((profile?.title ?? "?").replacingOccurrences(of: "@", with: "").prefix(2)).uppercased()
@@ -460,12 +455,48 @@ private struct ProfileHeader: View {
                 counter(following, L10n.text("abonnements", "following"))
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(profile?.title ?? "").font(.title3.weight(.bold))
-                if let profile, !profile.displayName.isEmpty {
-                    Text("@" + profile.username).font(.subheadline).foregroundColor(.secondary)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profile?.title ?? "").font(.title3.weight(.bold))
+                    if let profile, !profile.displayName.isEmpty {
+                        Text("@" + profile.username).font(.subheadline).foregroundColor(.secondary)
+                    }
                 }
+                Spacer()
+                Button(action: onEdit) {
+                    Text(L10n.text("Modifier", "Edit"))
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14).frame(height: 32)
+                        .background(Color.themeSurface, in: Capsule())
+                        .foregroundColor(.primary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("Modifier le profil", "Edit profile"))
             }
+
+            Button(action: onShare) {
+                HStack(spacing: 8) {
+                    Image(systemName: "chart.bar.xaxis")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(.themeAccent)
+                    Text(L10n.text("Statistiques partagées", "Shared statistics"))
+                        .font(.footnote.weight(.medium))
+                    Text("·").foregroundColor(.secondary)
+                    Text(sharedCount == 0 ? L10n.text("aucune", "none")
+                                          : L10n.text("\(sharedCount) activée\(sharedCount > 1 ? "s" : "")", "\(sharedCount) on"))
+                        .font(.footnote)
+                        .foregroundColor(sharedCount == 0 ? .secondary : .themeAccent)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 38)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.themeSilver.opacity(0.25), lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
