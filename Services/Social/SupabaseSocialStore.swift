@@ -7,12 +7,13 @@ nonisolated struct SupabaseSocialStore: SocialStore {
 
     private func profile(_ row: [String: Any]) -> SocialProfile? {
         guard let id = uuid(row["user_id"]), let username = row["username"] as? String else { return nil }
-        return SocialProfile(userID: id, username: username, displayName: row["display_name"] as? String ?? "")
+        return SocialProfile(userID: id, username: username, displayName: row["display_name"] as? String ?? "",
+                             avatar: (row["avatar"] as? String).flatMap { $0.isEmpty ? nil : $0 })
     }
 
     func myProfile(userID: UUID) async throws -> SocialProfile? {
         let rows = try await rest.rows("GET", "/rest/v1/profiles",
-                                       query: "select=user_id,username,display_name&user_id=eq.\(userID.uuidString.lowercased())")
+                                       query: "select=user_id,username,display_name,avatar&user_id=eq.\(userID.uuidString.lowercased())")
         return rows.first.flatMap(profile)
     }
 
@@ -23,6 +24,12 @@ nonisolated struct SupabaseSocialStore: SocialStore {
                                                "username": username, "display_name": displayName]])
         } catch SyncError.conflict { throw SocialError.usernameTaken }
         catch SyncError.server { throw SocialError.usernameInvalid }
+    }
+
+    func updateProfile(userID: UUID, displayName: String, avatar: String?) async throws {
+        _ = try await rest.request("PATCH", "/rest/v1/profiles",
+                                   query: "user_id=eq.\(userID.uuidString.lowercased())",
+                                   body: ["display_name": displayName as Any, "avatar": (avatar as Any?) ?? NSNull()] as [String: Any])
     }
 
     func relations(userID: UUID) async throws -> (following: [FollowRelation], followers: [FollowRelation]) {
@@ -37,7 +44,7 @@ nonisolated struct SupabaseSocialStore: SocialStore {
         if !others.isEmpty {
             let list = others.map { $0.uuidString.lowercased() }.joined(separator: ",")
             for row in try await rest.rows("GET", "/rest/v1/profiles",
-                                           query: "select=user_id,username,display_name&user_id=in.(\(list))") {
+                                           query: "select=user_id,username,display_name,avatar&user_id=in.(\(list))") {
                 if let p = profile(row) { profiles[p.userID] = p }
             }
         }

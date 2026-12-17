@@ -122,16 +122,53 @@ final class SocialCoordinator: ObservableObject {
         await refresh()
     }
 
+    /// Modifie le nom affiché et/ou la photo. `avatarJPEG` nil retire la photo.
+    func updateProfile(displayName: String, avatarJPEG: Data?) async {
+        guard let store, let me else { return }
+        let name = String(displayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        let encoded = avatarJPEG?.base64EncodedString()
+        await run { try await store.updateProfile(userID: me, displayName: name, avatar: encoded) }
+        await refresh()
+    }
+
+    func setSharing(_ key: StatKey, _ on: Bool) {
+        if on { sharing.enabled.insert(key) } else { sharing.enabled.remove(key) }
+    }
+
+    func setAllSharing(_ on: Bool) {
+        sharing.enabled = on ? Set(StatKey.allCases) : []
+    }
+
+    /// Valeur actuelle de chaque statistique, calculée sur le journal local.
+    func currentValues() -> [StatKey: Double] {
+        let all = journal.encounters
+        let insights = StatsInsights(encounters: all)
+        var out: [StatKey: Double] = [
+            .bodyCount: Double(journal.count(for: .body)),
+            .kissCount: Double(journal.count(for: .kiss)),
+            .preliCount: Double(journal.count(for: .preli)),
+            .totalCount: Double(all.count),
+            .peopleCount: Double(journal.uniquePeopleCount),
+            .yearCount: Double(journal.thisYearCount(for: .body)),
+            .monthCount: Double(insights.thisMonthCount),
+            .repeatPeople: Double(insights.repeatPeople)
+        ]
+        let rating = journal.averageRating(for: .body)
+        if rating > 0 { out[.avgRating] = rating }
+        if let perMonth = insights.perMonth { out[.perMonth] = perMonth }
+        if let best = insights.bestMonth { out[.bestMonthCount] = Double(best.count) }
+        if let pct = insights.meetAgainPercent { out[.meetAgainPct] = Double(pct) }
+        if let gap = insights.longestGapDays { out[.longestGapDays] = Double(gap) }
+        return out
+    }
+
     /// Publie les statistiques choisies (rien du tout si tout est désactivé : la ligne est supprimée).
     func publishStats() async {
         guard let store, let me, profile != nil else { return }
         guard journal.syncSnapshot() != nil else { return }
-        let stats: SharedStats? = sharing.isAnyOn ? SharedStats(
-            bodyCount: sharing.body ? journal.count(for: .body) : nil,
-            kissCount: sharing.kiss ? journal.count(for: .kiss) : nil,
-            preliCount: sharing.preli ? journal.count(for: .preli) : nil,
-            yearCount: sharing.year ? journal.thisYearCount(for: .body) : nil,
-            avgRating: sharing.rating ? journal.averageRating(for: .body) : nil) : nil
+        let stats: SharedStats? = sharing.isAnyOn
+            ? SharedStats(values: currentValues().filter { sharing.enabled.contains($0.key) })
+            : nil
         try? await store.publish(stats, userID: me)
     }
 

@@ -549,6 +549,12 @@ struct StatsInsights {
         return counts
     }
 
+    var meetAgainPercent: Int? {
+        guard !encounters.isEmpty else { return nil }
+        let yes = encounters.filter(\.wouldMeetAgain).count
+        return Int((Double(yes) / Double(encounters.count) * 100).rounded())
+    }
+
     var thisMonthCount: Int {
         encounters.filter { calendar.isDate($0.date, equalTo: Date(), toGranularity: .month) }.count
     }
