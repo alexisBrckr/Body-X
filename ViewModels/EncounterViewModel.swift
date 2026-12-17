@@ -27,11 +27,9 @@ class EncounterViewModel: ObservableObject {
     @Published var sortOption: SortOption = .none
     @Published private(set) var loadingState: DataLoadingState = .loading
     @Published private(set) var storageErrorMessage: String?
-    @Published private(set) var dataRevision: Int = 0
     private var storageMetadata: BodyXStorageMetadata?
     private let migrationManager: DataMigrationManager
     private let rateLimiter = RateLimiter()
-    var dataDidChangeHandler: (() -> Void)?
 
     init(migrationManager: DataMigrationManager? = nil) {
         let manager = migrationManager ?? DataMigrationManager(secureStorage: SecureStorage())
@@ -431,19 +429,6 @@ class EncounterViewModel: ObservableObject {
         }
     }
 
-    func deleteLocalJournalAfterAccountDeletion() throws {
-        try migrationManager.deleteAllLocalJournalData()
-        searchQuery = ""
-        selectedYear = "Tous"
-        sortOption = .none
-        encounters = []
-        persons = []
-        storageMetadata = nil
-        loadingState = .noExistingData
-        storageErrorMessage = nil
-        dataRevision &+= 1
-    }
-
     func replaceAll(with importedEncounters: [Encounter], persons importedPersons: [Person]? = nil) throws {
         guard !loadingState.preventsWrites else { throw DataMigrationError.decoding }
         _ = try migrationManager.createManualRecoveryBackup()
@@ -470,59 +455,6 @@ class EncounterViewModel: ObservableObject {
         }
     }
 
-    func mergeFromSync(
-        persons remotePersons: [Person],
-        encounters remoteEncounters: [Encounter],
-        deletedPersonIDs: Set<UUID>,
-        deletedEncounterIDs: Set<UUID>,
-        replacedPersonPhotoIDs: Set<UUID> = [],
-        replacedEncounterPhotoIDs: Set<UUID> = []
-    ) throws {
-        guard !loadingState.preventsWrites else { throw DataMigrationError.decoding }
-        _ = try migrationManager.createManualRecoveryBackup()
-        let previousEncounters = encounters
-        let previousPersons = persons
-        let previousMetadata = storageMetadata
-
-        var mergedPeople = Dictionary(uniqueKeysWithValues: persons.map { ($0.id, $0) })
-        for person in remotePersons {
-            let local = mergedPeople[person.id]
-            var merged = person
-            if merged.photoDataBase64.isEmpty && !replacedPersonPhotoIDs.contains(person.id) {
-                merged.photoDataBase64 = local?.photoDataBase64 ?? ""
-            }
-            mergedPeople[person.id] = merged
-        }
-        deletedPersonIDs.forEach { mergedPeople.removeValue(forKey: $0) }
-
-        var mergedEncounters = Dictionary(uniqueKeysWithValues: encounters.map { ($0.id, $0) })
-        for encounter in remoteEncounters {
-            let local = mergedEncounters[encounter.id]
-            var merged = encounter
-            if merged.photoDataBase64.isEmpty && !replacedEncounterPhotoIDs.contains(encounter.id) {
-                merged.photoDataBase64 = local?.photoDataBase64 ?? ""
-            }
-            mergedEncounters[encounter.id] = merged
-        }
-        deletedEncounterIDs.forEach { mergedEncounters.removeValue(forKey: $0) }
-
-        encounters = mergedEncounters.values.sorted { $0.date > $1.date }
-        persons = Array(mergedPeople.values)
-        _ = createMissingPersonsFromEncounters()
-        _ = removeOrphanedPersons()
-        synchronizeAllEncounterIdentities()
-
-        do {
-            try persist()
-        } catch {
-            encounters = previousEncounters
-            persons = previousPersons
-            storageMetadata = previousMetadata
-            setStorageFailure(error)
-            throw error
-        }
-    }
-    
     func encounters(forPersonID personID: UUID) -> [Encounter] {
         encounters
             .filter { $0.personId == personID }
@@ -620,8 +552,6 @@ class EncounterViewModel: ObservableObject {
         mutation()
         do {
             try persist()
-            dataRevision &+= 1
-            dataDidChangeHandler?()
         } catch {
             encounters = previousEncounters
             persons = previousPersons

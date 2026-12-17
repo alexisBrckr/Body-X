@@ -184,8 +184,6 @@ struct ProfileView: View {
                     .padding(.vertical, 8)
                 }
 
-                AccountStatusSection()
-                SocialStatusSection()
 
                 Section(L10n.text("Informations", "Information")) {
                     TextField(L10n.text("Prénom", "First name"), text: firstNameBinding)
