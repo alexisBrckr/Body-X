@@ -703,7 +703,7 @@ private struct SearchResults: View {
             let status = social.followStatus(of: profile.userID)
             let followsMe = social.followsMe(profile.userID)
             PersonCard(profile: profile,
-                       subtitle: followsMe ? L10n.text("Te suit", "Follows you") : nil,
+                       subtitle: "@\(profile.username)" + (followsMe ? " · " + L10n.text("Te suit", "Follows you") : ""),
                        stats: nil, showStats: false) {
                 switch status {
                 case .pending:
