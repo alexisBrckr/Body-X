@@ -87,8 +87,16 @@ nonisolated struct SupabaseSocialStore: SocialStore {
         guard !userIDs.isEmpty else { return [:] }
         let list = userIDs.map { $0.uuidString.lowercased() }.joined(separator: ",")
         var out: [UUID: SharedStats] = [:]
-        for row in try await rest.rows("GET", "/rest/v1/shared_stats", query: "select=user_id,stats&user_id=in.(\(list))") {
-            if let id = uuid(row["user_id"]), let json = row["stats"] as? [String: Any] { out[id] = SharedStats(json: json) }
+        for row in try await rest.rows("GET", "/rest/v1/shared_stats", query: "select=user_id,stats,updated_at&user_id=in.(\(list))") {
+            if let id = uuid(row["user_id"]), let json = row["stats"] as? [String: Any] {
+                var stats = SharedStats(json: json)
+                if let text = row["updated_at"] as? String {
+                    let formatter = ISO8601DateFormatter()
+                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    stats.updatedAt = formatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+                }
+                out[id] = stats
+            }
         }
         return out
     }

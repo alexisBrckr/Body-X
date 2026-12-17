@@ -39,6 +39,8 @@ nonisolated enum StatKey: String, CaseIterable, Codable, Sendable {
 
 nonisolated struct SharedStats: Equatable, Sendable {
     var values: [StatKey: Double] = [:]
+    /// Dernière publication par l'ami (nil pour mes propres chiffres).
+    var updatedAt: Date?
 
     var isEmpty: Bool { values.isEmpty }
     subscript(key: StatKey) -> Double? { values[key] }

@@ -11,6 +11,8 @@ final class SocialCoordinator: ObservableObject {
     @Published private(set) var results: [SocialProfile] = []
     @Published private(set) var friendStats: [UUID: SharedStats] = [:]
     @Published private(set) var isBusy = false
+    @Published private(set) var isSearching = false
+    private var searchTask: Task<Void, Never>?
     @Published private(set) var errorMessage: String?
     @Published var sharing: SharingPreferences {
         didSet { saveSharing(); Task { await publishStats() } }
@@ -100,16 +102,33 @@ final class SocialCoordinator: ObservableObject {
         (3...20).contains(name.count) && name.allSatisfy { ($0.isASCII && ($0.isLowercase || $0.isNumber)) || $0 == "_" }
     }
 
+    /// Recherche avec une courte attente : une frappe qui suit annule la précédente.
     func search(_ text: String) async {
+        searchTask?.cancel()
         let query = text.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "@", with: "")
-        guard let store, query.count >= 3 else { results = []; return }
-        do { results = try await store.search(prefix: query) } catch { results = [] }
+        guard let store, query.count >= 3 else { results = []; isSearching = false; return }
+        isSearching = true
+        let task = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            let found = (try? await store.search(prefix: query)) ?? []
+            guard !Task.isCancelled else { return }
+            results = found
+            isSearching = false
+        }
+        searchTask = task
+        await task.value
     }
+
+    /// Demandes d'abonnement en attente de ta réponse (pastille de l'onglet Amis).
+    var pendingRequestCount: Int { followers.filter { $0.status == .pending }.count }
+
+    func followStatus(of userID: UUID) -> FollowStatus? { following.first { $0.profile.userID == userID }?.status }
+    func followsMe(_ userID: UUID) -> Bool { followers.contains { $0.profile.userID == userID && $0.status == .accepted } }
 
     func follow(_ target: SocialProfile) async {
         guard let store, let me else { return }
         await run { try await store.follow(me: me, target: target.userID) }
-        results.removeAll { $0.userID == target.userID }
         await refresh()
     }
 

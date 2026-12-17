@@ -176,37 +176,48 @@ private struct FriendsHome: View {
             .frame(maxWidth: .infinity)
         }
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: L10n.text("Chercher un pseudo", "Search a username"))
+                    prompt: L10n.text("Pseudo ou nom", "Username or name"))
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .onChange(of: searchText) { _, value in Task { await social.search(value) } }
         .refreshable { await social.refresh() }
+        .onAppear { if !requests.isEmpty { segment = .requests } }
+        .task {
+            // Pas de notification push : on revérifie les demandes toutes les minutes tant que l'écran est ouvert.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                await social.refresh()
+            }
+        }
         .sheet(isPresented: $showSharing) { SharingSettingsView() }
         .sheet(isPresented: $showEdit) { EditProfileView() }
     }
 
     @ViewBuilder private var followingList: some View {
         if social.following.isEmpty {
-            InlineEmpty(icon: "magnifyingglass", text: L10n.text("Aucun abonnement", "No following"))
+            InlineEmpty(icon: "person.badge.plus", text: L10n.text("Aucun abonnement", "No following"))
         }
         ForEach(social.following) { relation in
-            NavigationLink {
-                FriendDetailView(profile: relation.profile, stats: social.friendStats[relation.profile.userID])
-            } label: {
-              PersonCard(profile: relation.profile,
-                       subtitle: relation.status == .pending ? L10n.text("Demande envoyée", "Request sent") : nil,
-                       stats: relation.status == .accepted ? social.friendStats[relation.profile.userID] : nil,
-                       showStats: relation.status == .accepted) {
+            let card = PersonCard(profile: relation.profile,
+                                  subtitle: relation.status == .pending ? L10n.text("Demande envoyée", "Request sent")
+                                      : (social.followsMe(relation.profile.userID) ? L10n.text("Vous vous suivez", "You follow each other") : nil),
+                                  stats: relation.status == .accepted ? social.friendStats[relation.profile.userID] : nil,
+                                  showStats: relation.status == .accepted) {
                 Menu {
                     Button(role: .destructive) { Task { await social.remove(relation.profile) } } label: {
                         Label(relation.status == .pending ? L10n.text("Annuler la demande", "Cancel request")
                                                            : L10n.text("Ne plus suivre", "Unfollow"), systemImage: "person.fill.xmark")
                     }
                 } label: { Image(systemName: "ellipsis").foregroundColor(.secondary).frame(width: 36, height: 36) }
-              }
             }
-            .buttonStyle(.plain)
-            .disabled(relation.status != .accepted)
+            if relation.status == .accepted {
+                NavigationLink {
+                    FriendDetailView(profile: relation.profile, stats: social.friendStats[relation.profile.userID])
+                } label: { card }
+                .buttonStyle(.plain)
+            } else {
+                card
+            }
         }
     }
 
@@ -216,11 +227,21 @@ private struct FriendsHome: View {
         }
         ForEach(acceptedFollowers) { relation in
             PersonCard(profile: relation.profile, subtitle: nil, stats: nil, showStats: false) {
-                Menu {
-                    Button(role: .destructive) { Task { await social.remove(relation.profile) } } label: {
-                        Label(L10n.text("Retirer cet abonné", "Remove follower"), systemImage: "person.fill.xmark")
+                HStack(spacing: 4) {
+                    if social.followStatus(of: relation.profile.userID) == nil {
+                        Button { Task { await social.follow(relation.profile) } } label: {
+                            Text(L10n.text("Suivre en retour", "Follow back")).font(.footnote.weight(.semibold)).foregroundColor(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(Color.themeAccent, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                } label: { Image(systemName: "ellipsis").foregroundColor(.secondary).frame(width: 36, height: 36) }
+                    Menu {
+                        Button(role: .destructive) { Task { await social.remove(relation.profile) } } label: {
+                            Label(L10n.text("Retirer cet abonné", "Remove follower"), systemImage: "person.fill.xmark")
+                        }
+                    } label: { Image(systemName: "ellipsis").foregroundColor(.secondary).frame(width: 36, height: 36) }
+                }
             }
         }
     }
@@ -322,6 +343,8 @@ extension StatKey {
 private struct StatTile: View {
     let key: StatKey
     let value: Double
+    /// Mon chiffre, pour comparer (nil : pas de comparaison).
+    var mine: Double? = nil
 
     var body: some View {
         VStack(spacing: 4) {
@@ -341,6 +364,11 @@ private struct StatTile: View {
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2).minimumScaleFactor(0.85)
+            if let mine {
+                Text(L10n.text("Toi : \(key.formatted(mine))", "You: \(key.formatted(mine))"))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.themeAccent)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 82)
         .padding(.horizontal, 6).padding(.vertical, 8)
@@ -351,12 +379,13 @@ private struct StatTile: View {
 
 private struct StatTilesGrid: View {
     let stats: SharedStats
+    var mine: [StatKey: Double]? = nil
 
     var body: some View {
         let keys = StatKey.allCases.filter { stats[$0] != nil }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
             ForEach(keys, id: \.self) { key in
-                StatTile(key: key, value: stats[key] ?? 0)
+                StatTile(key: key, value: stats[key] ?? 0, mine: mine?[key])
             }
         }
     }
@@ -427,6 +456,16 @@ private struct ProfileHeader: View {
             HStack(spacing: 10) {
                 headerButton("pencil", L10n.text("Modifier le profil", "Edit profile"), action: onEdit)
                 headerButton("slider.horizontal.3", L10n.text("Stats partagées", "Shared stats"), action: onShare)
+                if let profile {
+                    ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 44, height: 40)
+                            .background(Color.themeAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .foregroundColor(.themeAccent)
+                    }
+                    .accessibilityLabel(L10n.text("Inviter un ami", "Invite a friend"))
+                }
             }
         }
         .padding(.top, 4)
@@ -500,10 +539,22 @@ private struct PersonCard<Trailing: View>: View {
     }
 }
 
-/// Fiche d'un ami : toutes les statistiques qu'il partage avec toi.
+/// Fiche d'un ami : toutes les statistiques qu'il partage avec toi, comparées aux tiennes.
 private struct FriendDetailView: View {
+    @EnvironmentObject private var social: SocialCoordinator
+    @Environment(\.dismiss) private var dismiss
     let profile: SocialProfile
     let stats: SharedStats?
+    @State private var showUnfollow = false
+
+    private var updatedText: String? {
+        guard let date = stats?.updatedAt else { return nil }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
+        formatter.unitsStyle = .short
+        return L10n.text("Mis à jour \(formatter.localizedString(for: date, relativeTo: Date()))",
+                         "Updated \(formatter.localizedString(for: date, relativeTo: Date()))")
+    }
 
     var body: some View {
         ScrollView {
@@ -512,12 +563,18 @@ private struct FriendDetailView: View {
                 VStack(spacing: 2) {
                     Text(profile.title).font(.title2.weight(.bold))
                     Text("@" + profile.username).font(.subheadline).foregroundColor(.secondary)
+                    if social.followsMe(profile.userID) {
+                        Text(L10n.text("Vous vous suivez", "You follow each other"))
+                            .font(.caption.weight(.semibold)).foregroundColor(.themeAccent).padding(.top, 4)
+                    }
                 }
                 if let stats, !stats.isEmpty {
-                    StatTilesGrid(stats: stats)
+                    StatTilesGrid(stats: stats, mine: social.currentValues())
+                    if let updatedText {
+                        Text(updatedText).font(.caption).foregroundColor(.secondary)
+                    }
                 } else {
-                    InlineEmpty(icon: "eye.slash",
-                                text: L10n.text("Aucune statistique partagée", "No shared statistics"))
+                    InlineEmpty(icon: "eye.slash", text: L10n.text("Aucune statistique partagée", "No shared statistics"))
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
@@ -526,6 +583,22 @@ private struct FriendDetailView: View {
         .background(Color.themeBlack.ignoresSafeArea())
         .navigationTitle(profile.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button(role: .destructive) { showUnfollow = true } label: {
+                        Label(L10n.text("Ne plus suivre", "Unfollow"), systemImage: "person.fill.xmark")
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+        }
+        .confirmationDialog(L10n.text("Ne plus suivre \(profile.title) ?", "Unfollow \(profile.title)?"),
+                            isPresented: $showUnfollow, titleVisibility: .visible) {
+            Button(L10n.text("Ne plus suivre", "Unfollow"), role: .destructive) {
+                Task { await social.remove(profile); dismiss() }
+            }
+            Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+        }
     }
 }
 
@@ -548,25 +621,38 @@ private struct SearchResults: View {
     var body: some View {
         if text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "@", with: "").count < 3 {
             InlineEmpty(icon: "keyboard", text: L10n.text("Tape au moins 3 caractères.", "Type at least 3 characters."))
+        } else if social.isSearching && social.results.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 36)
         } else if social.results.isEmpty {
             InlineEmpty(icon: "person.fill.questionmark", text: L10n.text("Aucun profil trouvé.", "No profile found."))
         }
         ForEach(social.results) { profile in
-            let existing = social.following.first { $0.profile.userID == profile.userID }
-            PersonCard(profile: profile, subtitle: nil, stats: nil, showStats: false) {
-                if let existing {
-                    Text(existing.status == .pending ? L10n.text("Demandé", "Requested") : L10n.text("Abonné", "Following"))
-                        .font(.footnote.weight(.medium)).foregroundColor(.secondary)
-                } else {
+            let status = social.followStatus(of: profile.userID)
+            let followsMe = social.followsMe(profile.userID)
+            PersonCard(profile: profile,
+                       subtitle: followsMe ? L10n.text("Te suit", "Follows you") : nil,
+                       stats: nil, showStats: false) {
+                switch status {
+                case .pending:
+                    resultTag(L10n.text("Demandé", "Requested"), filled: false)
+                case .accepted:
+                    resultTag(L10n.text("Abonné", "Following"), filled: false)
+                case nil:
                     Button { Task { await social.follow(profile) } } label: {
-                        Text(L10n.text("Suivre", "Follow")).font(.subheadline.weight(.semibold)).foregroundColor(.white)
-                            .padding(.horizontal, 16).padding(.vertical, 8)
-                            .background(Color.themeAccent, in: Capsule())
+                        resultTag(followsMe ? L10n.text("Suivre en retour", "Follow back") : L10n.text("Suivre", "Follow"), filled: true)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
+    }
+
+    private func resultTag(_ title: String, filled: Bool) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(filled ? .white : .secondary)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(filled ? Color.themeAccent : Color.secondary.opacity(0.16), in: Capsule())
     }
 }
 
