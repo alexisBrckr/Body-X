@@ -98,36 +98,7 @@ struct EncounterListView: View {
 
     // MARK: - Year Filter
     private var yearFilter: some View {
-        VStack(spacing: 2) {
-            HStack {
-                Spacer()
-                Menu {
-                    ForEach([
-                        EncounterViewModel.SortOption.none,
-                        .alphabetical,
-                        .kiss,
-                        .preli,
-                        .body
-                    ], id: \.self) { option in
-                        Button {
-                            vm.sortOption = option
-                        } label: {
-                            if vm.sortOption == option {
-                                Label(option.label, systemImage: "checkmark")
-                            } else {
-                                Text(option.label)
-                            }
-                        }
-                    }
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down.circle")
-                        .font(.system(size: 26, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .foregroundColor(.themeAccent)
-                }
-            }
-            .padding(.horizontal, 16)
-
+        HStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(vm.availableYears, id: \.self) { year in
@@ -146,10 +117,43 @@ struct EncounterListView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.trailing, 20)
+            }
+            .mask(
+                HStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 20)
+                }
+            )
+
+            Menu {
+                ForEach([
+                    EncounterViewModel.SortOption.none,
+                    .alphabetical,
+                    .kiss,
+                    .preli,
+                    .body
+                ], id: \.self) { option in
+                    Button {
+                        vm.sortOption = option
+                    } label: {
+                        if vm.sortOption == option {
+                            Label(option.label, systemImage: "checkmark")
+                        } else {
+                            Text(option.label)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down.circle")
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .foregroundColor(.themeAccent)
             }
         }
-        .padding(.top, 2)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
         .padding(.bottom, 8)
     }
 
