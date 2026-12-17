@@ -276,10 +276,25 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
     let activityItems: [URL]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(
+        let controller = UIActivityViewController(
             activityItems: activityItems.map { $0 as Any },
             applicationActivities: nil
         )
+        // L'export est en clair : on le supprime dès que le partage est terminé ou annulé.
+        let urls = activityItems
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            urls.forEach { try? FileManager.default.removeItem(at: $0) }
+        }
+        return controller
+    }
+
+    /// Supprime d'éventuels exports restés dans le dossier temporaire (app fermée pendant le partage).
+    static func purgeStaleExports() {
+        let dir = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("BodyX-Backup-") || file.lastPathComponent.hasPrefix("BodyX-Note-") {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

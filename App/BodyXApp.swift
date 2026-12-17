@@ -10,6 +10,7 @@ struct BodyXApp: App {
     @AppStorage("settings.theme") private var theme: String = "sombre"
 
     init() {
+        ActivityShareSheet.purgeStaleExports()
         let journal = EncounterViewModel()
         let session = SessionCoordinator.makeDefault()
         _vm = StateObject(wrappedValue: journal)

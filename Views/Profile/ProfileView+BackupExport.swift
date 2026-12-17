@@ -18,7 +18,7 @@ extension ProfileView {
             let markdown = makeBackupMarkdown()
             let noteURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("BodyX-Note-\(timestamp).md")
-            try markdown.write(to: noteURL, atomically: true, encoding: .utf8)
+            try Data(markdown.utf8).write(to: noteURL, options: [.atomic, .completeFileProtection])
 
             backupShareItems = [noteURL]
             showBackupShareSheet = true
