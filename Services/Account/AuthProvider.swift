@@ -14,6 +14,8 @@ nonisolated protocol AuthProvider: Sendable {
                          authenticate: @MainActor (URL) async throws -> URL) async throws -> AccountInfo
     /// Jeton d'accès valide (renouvelé si besoin) pour appeler l'API du backend.
     func accessToken() async throws -> String
+    /// Supprime définitivement le compte et ses données côté serveur (le journal local n'est pas touché).
+    func deleteAccount() async throws
     func sendPasswordReset(email: String) async throws
     func signOut() async throws
     /// Changements de session venant du serveur (jeton expiré, compte supprimé ailleurs…).

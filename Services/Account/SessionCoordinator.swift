@@ -97,6 +97,14 @@ final class SessionCoordinator: ObservableObject {
         transition(to: .signedOut)
     }
 
+    /// Suppression définitive du compte côté serveur. Le journal reste sur l'appareil
+    /// mais n'est plus rattaché à aucun compte : un autre compte pourra s'y connecter.
+    func deleteAccount() async throws {
+        try await provider.deleteAccount()
+        try? linkStore.unlink()
+        transition(to: .signedOut)
+    }
+
     /// À appeler uniquement après l'effacement confirmé du journal local
     /// (sauvegarde proposée avant), pour permettre de rattacher un autre compte.
     func unlinkJournalAfterLocalErase() throws {
@@ -170,6 +178,7 @@ nonisolated struct UnavailableAuthProvider: AuthProvider {
     func signInWithOAuth(provider: String, redirectURL: URL,
                          authenticate: @MainActor (URL) async throws -> URL) async throws -> AccountInfo { throw AccountError.unknown }
     func accessToken() async throws -> String { throw AccountError.unknown }
+    func deleteAccount() async throws { throw AccountError.unknown }
     func sendPasswordReset(email: String) async throws { throw AccountError.unknown }
     func signOut() async throws {}
     func accountChanges() -> AsyncStream<AccountInfo?> { AsyncStream { _ in } }

@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 struct ProfileView: View {
     @EnvironmentObject var vm: EncounterViewModel
+    @EnvironmentObject private var session: SessionCoordinator
 
     @AppStorage("profile.firstName") var firstName: String = ""
     @AppStorage("profile.birthDate") var birthDateTimestamp: Double = Date().addingTimeInterval(-25 * 365.25 * 24 * 60 * 60).timeIntervalSince1970
@@ -185,153 +186,17 @@ struct ProfileView: View {
                 }
 
 
-                Section(L10n.text("Informations", "Information")) {
-                    TextField(L10n.text("Prénom", "First name"), text: firstNameBinding)
-                    
-                    DatePicker(
-                        L10n.text("Date de naissance", "Date of birth"),
-                        selection: birthDateBinding,
-                        in: ...Date(),
-                        displayedComponents: .date
-                    )
-                    .environment(\.locale, Locale(identifier: AppLanguage.current.localeIdentifier))
-                    
-                    HStack {
-                        Text(L10n.text("Âge", "Age"))
-                        Spacer()
-                        Text(L10n.text("\(computedAge) ans", "\(computedAge) years old"))
-                            .foregroundColor(.secondary)
-                    }
-
-                    Picker(L10n.text("Genre", "Gender"), selection: $gender) {
-                        ForEach(genders, id: \.self) { g in
-                            Text(profileGenderLabel(g)).tag(g)
-                        }
-                    }
-
-                    TextField(L10n.text("Ville", "City"), text: cityBinding)
-                }
-
-                Section("Bio") {
-                    TextEditor(text: bioBinding)
-                        .frame(minHeight: 90)
-                }
-
-                AccountSectionView()
-
-                Section(L10n.text("Paramètres", "Settings")) {
-                    Picker(L10n.text("Langue", "Language"), selection: languageBinding) {
-                        ForEach(AppLanguage.allCases) { language in
-                            Text(language.title).tag(language)
-                        }
-                    }
-
-                    Picker(L10n.text("Thème", "Theme"), selection: $theme) {
-                        Text(L10n.text("Sombre", "Dark")).tag("sombre")
-                        Text(L10n.text("Clair", "Light")).tag("light")
-                    }
-                    
-                    Toggle(L10n.text("Verrouiller l’app", "Lock app"), isOn: biometricLockBinding)
-                        .tint(.themeAccent)
-
-                    if !availableAuthenticationMethods.isEmpty {
-                        Picker(L10n.text("Méthode", "Method"), selection: authenticationMethodBinding) {
-                            ForEach(availableAuthenticationMethods) { method in
-                                Label(
-                                    method.title(for: supportedBiometryType),
-                                    systemImage: method.icon(for: supportedBiometryType)
-                                )
-                                .tag(method)
-                            }
-                        }
-                        .disabled(!biometricLock)
-                    }
-
-                    Button {
-                        presentPasscodeSetup(enableLockAfterSetup: false)
-                    } label: {
-                        Label(
-                            hasAppPasscode
-                            ? L10n.text("Modifier le code Body X", "Change Body X code")
-                            : L10n.text("Créer un code Body X", "Create Body X code"),
-                            systemImage: "number.square.fill"
-                        )
-                    }
-                    .foregroundColor(.themeAccent)
-
-                    if biometricLock {
-                        Picker(L10n.text("Verrouillage auto", "Auto-lock"), selection: $autoLockSeconds) {
-                            Text(L10n.text("Immédiat", "Immediate")).tag(0)
-                            Text(L10n.text("30 secondes", "30 seconds")).tag(30)
-                            Text(L10n.text("1 minute", "1 minute")).tag(60)
-                        }
-                    }
-                    
-                }
-
-                Section(L10n.text("Confidentialité", "Privacy")) {
-                    Toggle(L10n.text("Mode discret", "Discreet mode"), isOn: $privacyMode)
-                        .tint(.themeAccent)
-
-                    Toggle(L10n.text("Masquer l’aperçu iOS", "Hide iOS preview"), isOn: $privacyShield)
-                        .tint(.themeAccent)
-
-                    if privacyMode {
-                        Label(L10n.text("Noms, photos et notes privées sont masqués dans l’app.", "Names, photos, and private notes are hidden in the app."), systemImage: "eye.slash.fill")
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                Section(L10n.text("Politique de confidentialité", "Privacy policy")) {
-                    NavigationLink {
-                        PrivacyPolicyView()
-                    } label: {
-                        Label(L10n.text("Voir la politique", "View policy"), systemImage: "hand.raised.fill")
-                    }
-
-                    Text(L10n.text("Résumé : les données restent sur cet appareil. Les sauvegardes exportées sont en clair.", "Summary: data stays on this device. Exported backups are plain text."))
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
-
                 Section {
-                    Button {
-                        exportTransferFile()
-                    } label: {
-                        Label(L10n.text("Exporter les données", "Export data"), systemImage: "externaldrive.fill")
-                    }
-                    .foregroundColor(.themeAccent)
-                    .disabled(vm.encounters.isEmpty)
-
-                    Button {
-                        showBackupImporter = true
-                    } label: {
-                        Label(L10n.text("Récupérer depuis un fichier", "Restore from file"), systemImage: "square.and.arrow.down")
-                    }
-                    .foregroundColor(.themeAccent)
-
-                    Button {
-                        exportBackupNote()
-                    } label: {
-                        Label(L10n.text("Créer une note de sauvegarde", "Create backup note"), systemImage: "square.and.arrow.up")
-                    }
-                    .foregroundColor(.themeAccent)
-                    .disabled(vm.encounters.isEmpty)
-
-                    Text(L10n.text("Le fichier de transfert restaure automatiquement profil et rencontres. La note reste seulement lisible en clair. Garde ces fichiers dans un endroit sécurisé.", "The transfer file automatically restores profile and encounters. The note remains readable only. Keep these files in a secure place."))
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                } header: {
-                    Text(L10n.text("Sauvegarde", "Backup"))
-                }
-
-                Section {
-                    Button(role: .destructive) {
-                        showDeleteAll = true
-                    } label: {
-                        Label(L10n.text("Supprimer toutes les entrées", "Delete all entries"), systemImage: "trash.fill")
-                    }
+                    hubLink("person.text.rectangle.fill", .themeAccent, L10n.text("Mes informations", "My information"),
+                            L10n.text("Prénom, âge, ville, bio", "Name, age, city, bio")) { infoPage }
+                    hubLink("person.crop.circle.fill", .blue, L10n.text("Compte et synchronisation", "Account & sync"),
+                            session.state.account?.email ?? L10n.text("Connexion, synchro chiffrée", "Sign in, encrypted sync")) { accountPage }
+                    hubLink("lock.shield.fill", .green, L10n.text("Sécurité et confidentialité", "Security & privacy"),
+                            L10n.text("Verrouillage, mode discret", "Lock, discreet mode")) { securityPage }
+                    hubLink("paintbrush.fill", .orange, L10n.text("Apparence et langue", "Appearance & language"),
+                            L10n.text("Thème, langue", "Theme, language")) { appearancePage }
+                    hubLink("externaldrive.fill", .gray, L10n.text("Mes données", "My data"),
+                            L10n.text("Sauvegarde, export, suppression", "Backup, export, deletion")) { dataPage }
                 }
             }
             .listStyle(.insetGrouped)
@@ -339,6 +204,7 @@ struct ProfileView: View {
             .onAppear {
                 refreshAuthenticationMethods()
             }
+        }
             .sheet(isPresented: $showPhotoPicker) {
                 ImagePicker(sourceType: photoSourceType, allowsEditing: true) { image in
                     if let jpegData = image.jpegData(compressionQuality: 0.85) {
@@ -510,7 +376,210 @@ struct ProfileView: View {
             } message: {
                 Text(importConfirmationMessage)
             }
+    }
+
+    // MARK: - Menu du profil
+
+    private func hubLink<Destination: View>(_ icon: String, _ color: Color, _ title: String, _ subtitle: String,
+                                            @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 32, height: 32)
+                    .background(color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body.weight(.medium))
+                    Text(subtitle).font(.footnote).foregroundColor(.secondary).lineLimit(1)
+                }
+            }
+            .padding(.vertical, 3)
         }
+    }
+
+    private var infoPage: some View {
+        List {
+                Section(L10n.text("Informations", "Information")) {
+                    TextField(L10n.text("Prénom", "First name"), text: firstNameBinding)
+                    
+                    DatePicker(
+                        L10n.text("Date de naissance", "Date of birth"),
+                        selection: birthDateBinding,
+                        in: ...Date(),
+                        displayedComponents: .date
+                    )
+                    .environment(\.locale, Locale(identifier: AppLanguage.current.localeIdentifier))
+                    
+                    HStack {
+                        Text(L10n.text("Âge", "Age"))
+                        Spacer()
+                        Text(L10n.text("\(computedAge) ans", "\(computedAge) years old"))
+                            .foregroundColor(.secondary)
+                    }
+
+                    Picker(L10n.text("Genre", "Gender"), selection: $gender) {
+                        ForEach(genders, id: \.self) { g in
+                            Text(profileGenderLabel(g)).tag(g)
+                        }
+                    }
+
+                    TextField(L10n.text("Ville", "City"), text: cityBinding)
+                }
+
+                Section("Bio") {
+                    TextEditor(text: bioBinding)
+                        .frame(minHeight: 90)
+                }
+
+        }
+        .navigationTitle(L10n.text("Mes informations", "My information"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var accountPage: some View {
+        List {
+            AccountSectionView()
+        }
+        .navigationTitle(L10n.text("Compte", "Account"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var securityPage: some View {
+        List {
+            Section(L10n.text("Verrouillage", "Lock")) {
+                    Toggle(L10n.text("Verrouiller l’app", "Lock app"), isOn: biometricLockBinding)
+                        .tint(.themeAccent)
+
+                    if !availableAuthenticationMethods.isEmpty {
+                        Picker(L10n.text("Méthode", "Method"), selection: authenticationMethodBinding) {
+                            ForEach(availableAuthenticationMethods) { method in
+                                Label(
+                                    method.title(for: supportedBiometryType),
+                                    systemImage: method.icon(for: supportedBiometryType)
+                                )
+                                .tag(method)
+                            }
+                        }
+                        .disabled(!biometricLock)
+                    }
+
+                    Button {
+                        presentPasscodeSetup(enableLockAfterSetup: false)
+                    } label: {
+                        Label(
+                            hasAppPasscode
+                            ? L10n.text("Modifier le code Body X", "Change Body X code")
+                            : L10n.text("Créer un code Body X", "Create Body X code"),
+                            systemImage: "number.square.fill"
+                        )
+                    }
+                    .foregroundColor(.themeAccent)
+
+                    if biometricLock {
+                        Picker(L10n.text("Verrouillage auto", "Auto-lock"), selection: $autoLockSeconds) {
+                            Text(L10n.text("Immédiat", "Immediate")).tag(0)
+                            Text(L10n.text("30 secondes", "30 seconds")).tag(30)
+                            Text(L10n.text("1 minute", "1 minute")).tag(60)
+                        }
+                    }
+            }
+                Section(L10n.text("Confidentialité", "Privacy")) {
+                    Toggle(L10n.text("Mode discret", "Discreet mode"), isOn: $privacyMode)
+                        .tint(.themeAccent)
+
+                    Toggle(L10n.text("Masquer l’aperçu iOS", "Hide iOS preview"), isOn: $privacyShield)
+                        .tint(.themeAccent)
+
+                    if privacyMode {
+                        Label(L10n.text("Noms, photos et notes privées sont masqués dans l’app.", "Names, photos, and private notes are hidden in the app."), systemImage: "eye.slash.fill")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Section(L10n.text("Politique de confidentialité", "Privacy policy")) {
+                    NavigationLink {
+                        PrivacyPolicyView()
+                    } label: {
+                        Label(L10n.text("Voir la politique", "View policy"), systemImage: "hand.raised.fill")
+                    }
+
+                    Text(L10n.text("Résumé : les données restent sur cet appareil. Les sauvegardes exportées sont en clair.", "Summary: data stays on this device. Exported backups are plain text."))
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+
+        }
+        .navigationTitle(L10n.text("Sécurité", "Security"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var appearancePage: some View {
+        List {
+            Section {
+                    Picker(L10n.text("Langue", "Language"), selection: languageBinding) {
+                        ForEach(AppLanguage.allCases) { language in
+                            Text(language.title).tag(language)
+                        }
+                    }
+
+                    Picker(L10n.text("Thème", "Theme"), selection: $theme) {
+                        Text(L10n.text("Sombre", "Dark")).tag("sombre")
+                        Text(L10n.text("Clair", "Light")).tag("light")
+                    }
+                    
+            }
+        }
+        .navigationTitle(L10n.text("Apparence", "Appearance"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var dataPage: some View {
+        List {
+                Section {
+                    Button {
+                        exportTransferFile()
+                    } label: {
+                        Label(L10n.text("Exporter les données", "Export data"), systemImage: "externaldrive.fill")
+                    }
+                    .foregroundColor(.themeAccent)
+                    .disabled(vm.encounters.isEmpty)
+
+                    Button {
+                        showBackupImporter = true
+                    } label: {
+                        Label(L10n.text("Récupérer depuis un fichier", "Restore from file"), systemImage: "square.and.arrow.down")
+                    }
+                    .foregroundColor(.themeAccent)
+
+                    Button {
+                        exportBackupNote()
+                    } label: {
+                        Label(L10n.text("Créer une note de sauvegarde", "Create backup note"), systemImage: "square.and.arrow.up")
+                    }
+                    .foregroundColor(.themeAccent)
+                    .disabled(vm.encounters.isEmpty)
+
+                    Text(L10n.text("Le fichier de transfert restaure automatiquement profil et rencontres. La note reste seulement lisible en clair. Garde ces fichiers dans un endroit sécurisé.", "The transfer file automatically restores profile and encounters. The note remains readable only. Keep these files in a secure place."))
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } header: {
+                    Text(L10n.text("Sauvegarde", "Backup"))
+                }
+
+                Section {
+                    Button(role: .destructive) {
+                        showDeleteAll = true
+                    } label: {
+                        Label(L10n.text("Supprimer toutes les entrées", "Delete all entries"), systemImage: "trash.fill")
+                    }
+                }
+        }
+        .navigationTitle(L10n.text("Mes données", "My data"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var passcodeSetupSheet: some View {

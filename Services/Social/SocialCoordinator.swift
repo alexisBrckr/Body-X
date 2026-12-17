@@ -75,12 +75,25 @@ final class SocialCoordinator: ObservableObject {
 
     func createProfile(username: String, displayName: String) async {
         guard let store, let me else { return }
-        let name = username.trimmingCharacters(in: .whitespaces).lowercased()
+        let name = Self.normalizedUsername(username)
+        guard Self.isValidUsername(name) else {
+            errorMessage = L10n.text("Pseudo invalide : 3 à 20 caractères, minuscules, chiffres ou _.",
+                                     "Invalid username: 3–20 characters, lowercase letters, digits or _.")
+            return
+        }
         await run {
             try await store.createProfile(userID: me, username: name,
                                           displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         await refresh()
+    }
+
+    static func normalizedUsername(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "@", with: "")
+    }
+
+    static func isValidUsername(_ name: String) -> Bool {
+        (3...20).contains(name.count) && name.allSatisfy { ($0.isASCII && ($0.isLowercase || $0.isNumber)) || $0 == "_" }
     }
 
     func search(_ text: String) async {

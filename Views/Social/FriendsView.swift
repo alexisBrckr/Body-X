@@ -75,9 +75,9 @@ private struct CreateProfileView: View {
     @State private var username = ""
     @State private var displayName = ""
 
-    private var canCreate: Bool {
-        username.trimmingCharacters(in: .whitespaces).count >= 3 && !social.isBusy
-    }
+    private var cleaned: String { SocialCoordinator.normalizedUsername(username) }
+    private var isValid: Bool { SocialCoordinator.isValidUsername(cleaned) }
+    private var canCreate: Bool { isValid && !social.isBusy }
 
     var body: some View {
         ScrollView {
@@ -96,6 +96,13 @@ private struct CreateProfileView: View {
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                         }
                     }
+                    Text(username.isEmpty || isValid
+                         ? L10n.text("3 à 20 caractères : minuscules, chiffres et _.", "3–20 characters: lowercase letters, digits and _.")
+                         : L10n.text("Format invalide : utilise seulement des minuscules sans accent, des chiffres ou _.",
+                                     "Invalid format: use only lowercase letters without accents, digits or _."))
+                        .font(.footnote)
+                        .foregroundColor(username.isEmpty || isValid ? .secondary : .red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     card { TextField(L10n.text("Nom affiché (facultatif)", "Display name (optional)"), text: $displayName) }
                     if let error = social.errorMessage {
                         Text(error).font(.footnote).foregroundColor(.red).frame(maxWidth: .infinity, alignment: .leading)

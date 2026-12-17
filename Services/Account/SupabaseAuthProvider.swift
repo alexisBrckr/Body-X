@@ -81,6 +81,12 @@ actor SupabaseAuthProvider: AuthProvider {
         return token
     }
 
+    func deleteAccount() async throws {
+        let token = try await accessToken()
+        _ = try await send(path: "/rest/v1/rpc/delete_my_account", body: [:], bearer: token)
+        sessionStore.clear()
+    }
+
     func sendPasswordReset(email: String) async throws {
         _ = try await send(path: "/auth/v1/recover", body: ["email": email])
     }

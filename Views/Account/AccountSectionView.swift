@@ -6,6 +6,8 @@ struct AccountSectionView: View {
     @State private var showAuthSheet = false
     @State private var showSignOutConfirmation = false
     @State private var signOutError = false
+    @State private var showDeleteConfirmation = false
+    @State private var deleteError = false
     @EnvironmentObject private var sync: SyncCoordinator
     @State private var showRecoveryEntry = false
     @State private var recoveryInput = ""
@@ -75,6 +77,11 @@ struct AccountSectionView: View {
             } label: {
                 Text(L10n.text("Se déconnecter", "Sign out"))
             }
+            Button(role: .destructive) {
+                showDeleteConfirmation = true
+            } label: {
+                Text(L10n.text("Supprimer mon compte", "Delete my account"))
+            }
         } header: {
             Text(L10n.text("Compte", "Account"))
         } footer: {
@@ -94,6 +101,28 @@ struct AccountSectionView: View {
         }
         .alert(L10n.text("Déconnexion impossible", "Could not sign out"), isPresented: $signOutError) {
             Button("OK", role: .cancel) {}
+        }
+        .confirmationDialog(L10n.text("Supprimer ton compte ?", "Delete your account?"),
+                            isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+            Button(L10n.text("Supprimer définitivement", "Delete permanently"), role: .destructive) {
+                Task {
+                    let uid = account.uid
+                    do {
+                        try await session.deleteAccount()
+                        sync.forget(uid: uid)
+                    } catch { deleteError = true }
+                }
+            }
+            Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text(
+                "Ton compte, tes abonnements, ton profil et les données synchronisées seront supprimés du serveur. Le journal reste sur cet appareil. Cette action est irréversible.",
+                "Your account, follows, profile and synced data will be deleted from the server. The journal stays on this device. This cannot be undone."))
+        }
+        .alert(L10n.text("Suppression impossible", "Could not delete account"), isPresented: $deleteError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(L10n.text("Vérifie ta connexion et réessaie.", "Check your connection and try again."))
         }
     }
 }

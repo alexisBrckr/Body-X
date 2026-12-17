@@ -29,6 +29,7 @@ private actor FakeAuthProvider: AuthProvider {
         throw AccountError.unknown
     }
     func accessToken() async throws -> String { "token" }
+    func deleteAccount() async throws {}
     func signInWithApple(idToken: String, nonce: String) async throws -> AccountInfo {
         try await respond()
     }

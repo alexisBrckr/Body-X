@@ -84,6 +84,12 @@ final class SyncCoordinator: ObservableObject {
 
     // MARK: Actions
 
+    /// Oublie la clé et l'état de synchro de cet appareil (après suppression du compte).
+    func forget(uid: String) {
+        keyStore.remove(for: uid)
+        stateStore.remove(uid: uid)
+    }
+
     /// Première activation : crée la clé, l'enveloppe avec un nouveau code de récupération.
     func enable() async {
         guard let account, let remote = makeRemote(account, session) else { return }
