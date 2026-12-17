@@ -98,49 +98,9 @@ struct EncounterListView: View {
 
     // MARK: - Year Filter
     private var yearFilter: some View {
-        VStack(spacing: 10) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(vm.availableYears, id: \.self) { year in
-                            let isSelected = vm.selectedYear == year
-                            Button {
-                                withAnimation(.easeOut(duration: 0.2)) { vm.selectedYear = year }
-                            } label: {
-                                Text(year)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .monospacedDigit()
-                                    .padding(.horizontal, 16)
-                                    .frame(height: 36)
-                                    .background(isSelected ? Color.themeAccent : Color(.systemGray6), in: Capsule())
-                                    .foregroundColor(isSelected ? .white : .primary)
-                                    .fixedSize()
-                            }
-                            .buttonStyle(.plain)
-                            .id(year)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .mask(
-                    HStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 24)
-                    }
-                )
-                .onChange(of: vm.selectedYear) { _, year in
-                    withAnimation { proxy.scrollTo(year, anchor: .center) }
-                }
-            }
-
+        VStack(spacing: 2) {
             HStack {
-                Text(L10n.encounterCount(vm.filteredEncounters.count))
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
-
                 Spacer()
-
                 Menu {
                     ForEach([
                         EncounterViewModel.SortOption.none,
@@ -160,25 +120,36 @@ struct EncounterListView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(vm.sortOption == .none ? L10n.text("Trier", "Sort") : vm.sortOption.label)
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(
-                        (vm.sortOption == .none ? Color(.systemGray6) : Color.themeAccent.opacity(0.18)),
-                        in: Capsule()
-                    )
-                    .foregroundColor(vm.sortOption == .none ? .primary : .themeAccent)
+                    Image(systemName: "arrow.up.arrow.down.circle")
+                        .font(.system(size: 26, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .foregroundColor(.themeAccent)
                 }
-                .padding(.trailing, 16)
             }
-            .padding(.leading, 16)
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(vm.availableYears, id: \.self) { year in
+                        Button {
+                            vm.selectedYear = year
+                        } label: {
+                            Text(year)
+                                .font(.system(size: 16, weight: .semibold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .frame(minHeight: 44)
+                                .background(vm.selectedYear == year ? Color.themeAccent : Color(.systemGray6))
+                                .foregroundColor(vm.selectedYear == year ? .white : .primary)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
         .padding(.bottom, 8)
     }
 
