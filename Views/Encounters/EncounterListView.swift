@@ -4,6 +4,7 @@ struct EncounterListView: View {
     @EnvironmentObject var vm: EncounterViewModel
     @AppStorage("settings.theme") private var theme: String = "sombre"
     @State private var showAddSheet = false
+    @AppStorage(RatingCriterion.autoOverallKey) private var ratingSortEnabled = false
     @State private var selectedEncounter: Encounter?
     @State private var selectedPersonGroupID: UUID?
     
@@ -134,7 +135,7 @@ struct EncounterListView: View {
                     .kiss,
                     .preli,
                     .body
-                ], id: \.self) { option in
+                ] + (ratingSortEnabled ? [.rating] : []), id: \.self) { option in
                     Button {
                         vm.sortOption = option
                     } label: {

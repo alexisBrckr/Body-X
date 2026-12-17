@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct ProfileView: View {
     @AppStorage(RatingCriterion.storageKey) private var ratingCriteriaRaw: String = ""
     @State private var showNoteImport = false
+    @AppStorage(RatingCriterion.autoOverallKey) private var autoOverall = false
     @EnvironmentObject var vm: EncounterViewModel
     @EnvironmentObject private var session: SessionCoordinator
     @EnvironmentObject private var sync: SyncCoordinator
@@ -417,7 +418,15 @@ struct ProfileView: View {
     private var ratingPage: some View {
         List {
             Section {
-                ForEach(RatingCriterion.allCases) { criterion in
+                Toggle(L10n.text("Note globale automatique", "Automatic overall rating"), isOn: $autoOverall)
+                    .tint(.themeAccent)
+            } footer: {
+                Text(L10n.text("Moyenne des notes de la rencontre. Active le tri « Meilleure note » dans la liste.",
+                               "Average of the encounter's ratings. Enables “Best rated” sorting in the list."))
+            }
+
+            Section {
+                ForEach(RatingCriterion.allCases.filter { !(autoOverall && $0 == .overall) }) { criterion in
                     Toggle(isOn: Binding(
                         get: { RatingCriterion.enabled(ratingCriteriaRaw).contains(criterion) },
                         set: { on in

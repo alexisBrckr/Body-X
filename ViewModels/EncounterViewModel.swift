@@ -8,6 +8,7 @@ class EncounterViewModel: ObservableObject {
         case kiss
         case preli
         case body
+        case rating
         
         var label: String {
             switch self {
@@ -16,6 +17,7 @@ class EncounterViewModel: ObservableObject {
             case .kiss: return "Kiss"
             case .preli: return "Preli"
             case .body: return "Body"
+            case .rating: return L10n.text("Meilleure note", "Best rated")
             }
         }
     }
@@ -140,6 +142,12 @@ class EncounterViewModel: ObservableObject {
             return list
                 .filter { $0.hasType(.body) }
                 .sorted { $0.date > $1.date }
+        case .rating:
+            // Meilleure note d'abord ; à note égale, la plus récente ; les rencontres non notées à la fin.
+            return list.sorted {
+                if $0.rating != $1.rating { return $0.rating > $1.rating }
+                return $0.date > $1.date
+            }
         }
     }
 

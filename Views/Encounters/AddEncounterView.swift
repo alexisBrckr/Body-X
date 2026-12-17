@@ -25,6 +25,7 @@ struct AddEncounterView: View {
     @State private var rating: Double = 0
     @State private var criteriaScores: [String: Double] = [:]
     @AppStorage(RatingCriterion.storageKey) private var ratingCriteriaRaw: String = ""
+    @AppStorage(RatingCriterion.autoOverallKey) private var autoOverall = false
     @State private var outcome: EncounterOutcome? = nil
     @State private var wouldMeetAgain: Bool = false
     @State private var note: String = ""
@@ -340,7 +341,7 @@ struct AddEncounterView: View {
 
                 // MARK: Note
                 Section {
-                    ForEach(RatingCriterion.enabled(ratingCriteriaRaw)) { criterion in
+                    ForEach(RatingCriterion.enabled(ratingCriteriaRaw).filter { !(autoOverall && $0 == .overall) }) { criterion in
                         CriterionSliderRow(criterion: criterion, value: Binding(
                             get: { criteriaScores[criterion.rawValue] ?? 0 },
                             set: { criteriaScores[criterion.rawValue] = $0 > 0 ? $0 : nil }
@@ -665,7 +666,11 @@ struct AddEncounterView: View {
             outcome: outcome,
             wouldMeetAgain: wouldMeetAgain,
         )
-        encounter.criteria = criteriaScores.isEmpty ? nil : criteriaScores
+        var savedScores = criteriaScores
+        if autoOverall, let average = RatingCriterion.average(of: savedScores) {
+            savedScores[RatingCriterion.overall.rawValue] = (average * 2).rounded() / 2   // la globale suit la moyenne
+        }
+        encounter.criteria = savedScores.isEmpty ? nil : savedScores
         encounter.photoDataBase64 = photoDataBase64
         encounter.type = orderedSelectedTypes.first
         encounter.types = orderedSelectedTypes
@@ -714,6 +719,14 @@ struct AddEncounterView: View {
     /// La note vient des critères visibles ; les critères masqués dans le Profil ne la faussent pas
     /// (ils restent enregistrés, et servent seulement s'il n'y a aucune autre note).
     private func ratingFromScores() -> Double {
+        if autoOverall {
+            let visible = Set(RatingCriterion.enabled(ratingCriteriaRaw).map(\.rawValue))
+            let shown = criteriaScores.filter { visible.contains($0.key) }
+            if let average = RatingCriterion.average(of: shown) { return RatingScale.stored(fromTen: average) }
+            if let average = RatingCriterion.average(of: criteriaScores) { return RatingScale.stored(fromTen: average) }
+            // Ancienne rencontre sans autre note : on garde sa note existante plutôt que de l'effacer.
+            return criteriaScores[RatingCriterion.overall.rawValue].map { RatingScale.stored(fromTen: $0) } ?? 0
+        }
         let visible = Set(RatingCriterion.enabled(ratingCriteriaRaw).map(\.rawValue))
         let shown = criteriaScores.filter { visible.contains($0.key) }
         return RatingCriterion.storedRating(from: shown.isEmpty ? criteriaScores : shown)

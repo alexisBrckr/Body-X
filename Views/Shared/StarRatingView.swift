@@ -85,6 +85,8 @@ enum RatingCriterion: String, CaseIterable, Identifiable {
 
     static let defaultEnabled: Set<RatingCriterion> = [.overall, .beauty, .feeling]
     static let storageKey = "settings.ratingCriteria"
+    /// Réglage : la note globale est calculée automatiquement (moyenne des autres notes) et le tri « Meilleure note » apparaît.
+    static let autoOverallKey = "settings.ratingAutoOverall"
 
     /// Critères activés dans le Profil, dans l'ordre du catalogue. « Globale » est toujours disponible si rien n'est choisi.
     static func enabled(_ raw: String) -> [RatingCriterion] {
@@ -97,6 +99,13 @@ enum RatingCriterion: String, CaseIterable, Identifiable {
 
     static func serialize(_ criteria: Set<RatingCriterion>) -> String {
         allCases.filter { criteria.contains($0) }.map(\.rawValue).joined(separator: ",")
+    }
+
+    /// Moyenne (sur 10) des critères notés, sans la note globale. nil s'il n'y en a aucun.
+    static func average(of values: [String: Double]) -> Double? {
+        let valid = values.filter { $0.key != RatingCriterion.overall.rawValue && $0.value > 0 }
+        guard !valid.isEmpty else { return nil }
+        return valid.values.reduce(0, +) / Double(valid.count)
     }
 
     /// Note stockée (0...5) calculée d'après des notes sur 10.
