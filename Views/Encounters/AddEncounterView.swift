@@ -41,6 +41,8 @@ struct AddEncounterView: View {
     @StateObject private var addressAutocomplete = AddressAutocompleteService()
     @FocusState private var focusedField: FocusedField?
     @State private var isApplyingAddressSuggestion = false
+    @State private var showPinPicker = false
+    @State private var isResolvingLocation = false
 
     @State private var showValidation = false
     private var isEditing: Bool { editingEncounter != nil }
@@ -276,6 +278,28 @@ struct AddEncounterView: View {
                                 .foregroundColor(.secondary)
                                 .lineLimit(2)
                         }
+
+                        if isResolvingLocation {
+                            Label(L10n.text("Recherche de la position…", "Finding the position…"), systemImage: "location.magnifyingglass")
+                                .font(.footnote).foregroundColor(.secondary)
+                        } else if selectedLatitude != nil {
+                            Label(L10n.text("Position enregistrée", "Position saved"), systemImage: "checkmark.circle.fill")
+                                .font(.footnote).foregroundColor(.green)
+                        } else if pinOnMap && !(precisePlace.isEmpty && city.isEmpty) && addressAutocomplete.suggestions.isEmpty {
+                            Text(L10n.text("Adresse introuvable ? Place le point toi-même sur la carte.",
+                                           "Address not found? Place the pin yourself on the map."))
+                                .font(.footnote).foregroundColor(.orange)
+                        }
+
+                        Button {
+                            showPinPicker = true
+                        } label: {
+                            Label(selectedLatitude == nil ? L10n.text("Placer sur la carte", "Place on map")
+                                                          : L10n.text("Modifier le point sur la carte", "Adjust pin on map"),
+                                  systemImage: "mappin.and.ellipse")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundColor(.themeAccent)
                     }
 
                     if !addressAutocomplete.suggestions.isEmpty && !precisePlace.isEmpty {
@@ -392,6 +416,28 @@ struct AddEncounterView: View {
                 }
             }
             .onAppear { prefillIfEditing() }
+            .sheet(isPresented: $showPinPicker) {
+                MapPinPickerView(
+                    initial: selectedLatitude.flatMap { lat in selectedLongitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } }
+                ) { coordinate in
+                    isApplyingAddressSuggestion = true
+                    selectedLatitude = coordinate.latitude
+                    selectedLongitude = coordinate.longitude
+                    pinOnMap = true
+                    Task { @MainActor in
+                        if let place = await PlaceResolver.reverse(coordinate) {
+                            if city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let town = place.city {
+                                city = InputSanitizer.cleanSingleLine(town, maxLength: 80)
+                            }
+                            if precisePlace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let street = place.street {
+                                precisePlace = InputSanitizer.cleanSingleLine(street, maxLength: 160)
+                            }
+                        }
+                        await Task.yield()
+                        isApplyingAddressSuggestion = false
+                    }
+                }
+            }
             .sheet(isPresented: $showPhotoPicker) {
                 ImagePicker(sourceType: photoSourceType, allowsEditing: true) { image in
                     if let data = image.jpegData(compressionQuality: 0.85) {
@@ -647,13 +693,13 @@ struct AddEncounterView: View {
 
         if isEditing {
             encounter.id = editingEncounter!.id
-            if pinOnMap && !geocodingQuery(for: encounter).isEmpty {
+            if pinOnMap && encounter.latitude == nil && !geocodingQuery(for: encounter).isEmpty {
                 geocodeAndUpdate(encounter)
             } else {
                 vm.update(encounter)
             }
         } else {
-            if pinOnMap && !geocodingQuery(for: encounter).isEmpty {
+            if pinOnMap && encounter.latitude == nil && !geocodingQuery(for: encounter).isEmpty {
                 geocodeAndAdd(encounter)
             } else {
                 vm.add(encounter)
@@ -662,37 +708,23 @@ struct AddEncounterView: View {
     }
 
     private func geocodeAndAdd(_ encounter: Encounter) {
-        let query = geocodingQuery(for: encounter)
-        let geocoder = CLGeocoder()
-        geocoder.geocodeAddressString(query) { [geocoder] placemarks, _ in
-            _ = geocoder
-            var updatedEncounter = encounter
-            if let location = placemarks?.first?.location {
-                updatedEncounter.latitude = location.coordinate.latitude
-                updatedEncounter.longitude = location.coordinate.longitude
-            }
-            let encounterToAdd = updatedEncounter
-            Task { @MainActor in
-                vm.add(encounterToAdd)
-            }
-        }
+        Task { @MainActor in vm.add(await withCoordinates(encounter)) }
     }
 
     private func geocodeAndUpdate(_ encounter: Encounter) {
-        let query = geocodingQuery(for: encounter)
-        let geocoder = CLGeocoder()
-        geocoder.geocodeAddressString(query) { [geocoder] placemarks, _ in
-            _ = geocoder
-            var updatedEncounter = encounter
-            if let location = placemarks?.first?.location {
-                updatedEncounter.latitude = location.coordinate.latitude
-                updatedEncounter.longitude = location.coordinate.longitude
-            }
-            let encounterToUpdate = updatedEncounter
-            Task { @MainActor in
-                vm.update(encounterToUpdate)
-            }
+        Task { @MainActor in vm.update(await withCoordinates(encounter)) }
+    }
+
+    /// Cherche la position : adresse complète, puis recherche de lieux, puis la ville seule.
+    private func withCoordinates(_ encounter: Encounter) async -> Encounter {
+        var result = encounter
+        let place = encounter.precisePlace.trimmingCharacters(in: .whitespacesAndNewlines)
+        let town = encounter.city.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let located = await PlaceResolver.locate(address: place, city: town) {
+            result.latitude = located.coordinate.latitude
+            result.longitude = located.coordinate.longitude
         }
+        return result
     }
 
     private func geocodingQuery(for encounter: Encounter) -> String {
@@ -741,8 +773,17 @@ struct AddEncounterView: View {
         selectedLatitude = nil
         selectedLongitude = nil
         addressAutocomplete.clear()
+        isResolvingLocation = true
 
         Task { @MainActor in
+            if let resolved = await PlaceResolver.resolve(suggestion) {
+                selectedLatitude = resolved.coordinate.latitude
+                selectedLongitude = resolved.coordinate.longitude
+                if let town = resolved.city, city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    city = InputSanitizer.cleanSingleLine(town, maxLength: 80)
+                }
+            }
+            isResolvingLocation = false
             await Task.yield()
             isApplyingAddressSuggestion = false
         }
