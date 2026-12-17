@@ -382,55 +382,21 @@ private struct StatTilesGrid: View {
 
 // MARK: - Avatar
 
-private enum AvatarCache {
-    static let cache = NSCache<NSString, UIImage>()
-
-    static func image(for base64: String) -> UIImage? {
-        let key = NSString(string: String(base64.hashValue))
-        if let cached = cache.object(forKey: key) { return cached }
-        guard let data = Data(base64Encoded: base64), let image = UIImage(data: data) else { return nil }
-        cache.setObject(image, forKey: key)
-        return image
-    }
-
-    /// Recadre au carré, réduit à 256 px et compresse pour rester sous la limite du serveur.
-    static func prepare(_ data: Data) -> Data? {
-        guard let source = UIImage(data: data) else { return nil }
-        let side = min(source.size.width, source.size.height)
-        guard side > 0 else { return nil }
-        let crop = CGRect(x: (source.size.width - side) / 2, y: (source.size.height - side) / 2, width: side, height: side)
-        let target = CGSize(width: 256, height: 256)
-        let renderer = UIGraphicsImageRenderer(size: target)
-        let resized = renderer.image { _ in
-            let scale = target.width / side
-            source.draw(in: CGRect(x: -crop.origin.x * scale, y: -crop.origin.y * scale,
-                                   width: source.size.width * scale, height: source.size.height * scale))
-        }
-        for quality in stride(from: 0.8, through: 0.3, by: -0.1) {
-            if let jpeg = resized.jpegData(compressionQuality: quality), jpeg.count * 4 / 3 < 55_000 { return jpeg }
-        }
-        return nil
-    }
-}
-
 private struct FriendAvatar: View {
     let profile: SocialProfile?
     var size: CGFloat = 46
 
     var body: some View {
-        Group {
-            if let avatar = profile?.avatar, let image = AvatarCache.image(for: avatar) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Text(String((profile?.title ?? "?").replacingOccurrences(of: "@", with: "").prefix(1)).uppercased())
-                    .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(LinearGradient(colors: [.themeAccent, .themePink], startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
+        let parsed = profile?.avatar.flatMap(AvatarCodec.parse)
+        AvatarView(
+            initials: String((profile?.title ?? "?").replacingOccurrences(of: "@", with: "").prefix(2)).uppercased(),
+            gender: nil,
+            photoDataBase64: parsed?.photo ?? "",
+            customEmoji: parsed?.emoji ?? "",
+            customEmojiBackgroundHex: parsed?.colorHex ?? "#C084FC",
+            size: size,
+            respectsPrivacyMode: false
+        )
     }
 }
 
@@ -443,10 +409,14 @@ private struct ProfileHeader: View {
     let onEdit: () -> Void
     let onShare: () -> Void
 
+    private var initials: String {
+        String((profile?.title ?? "?").replacingOccurrences(of: "@", with: "").prefix(2)).uppercased()
+    }
+
     var body: some View {
         VStack(spacing: 14) {
-            Button(action: onEdit) {
-                FriendAvatar(profile: profile, size: 96)
+            ProfilePhotoControl(initials: initials) {
+                LocalAvatar(initials: initials, size: 96)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "camera.fill")
                             .font(.system(size: 12, weight: .bold)).foregroundColor(.white)
@@ -455,7 +425,6 @@ private struct ProfileHeader: View {
                             .overlay(Circle().stroke(Color.themeBlack, lineWidth: 2))
                     }
             }
-            .buttonStyle(.plain)
             .accessibilityLabel(L10n.text("Modifier la photo de profil", "Edit profile photo"))
 
             VStack(spacing: 2) {
@@ -622,42 +591,40 @@ private struct SearchResults: View {
 
 // MARK: - Modifier le profil
 
+/// Ma photo, telle qu'elle est dans Profil (mêmes réglages : une seule photo pour toute l'app).
+private struct LocalAvatar: View {
+    let initials: String
+    var size: CGFloat
+    @AppStorage("profile.imageBase64") private var imageBase64: String = ""
+    @AppStorage("profile.customEmoji") private var customEmoji: String = ""
+    @AppStorage("profile.customEmojiBgHex") private var customEmojiBgHex: String = "#C084FC"
+
+    var body: some View {
+        AvatarView(initials: initials, gender: nil, photoDataBase64: imageBase64,
+                   customEmoji: customEmoji, customEmojiBackgroundHex: customEmojiBgHex,
+                   size: size, respectsPrivacyMode: false)
+    }
+}
+
 private struct EditProfileView: View {
     @EnvironmentObject private var social: SocialCoordinator
     @Environment(\.dismiss) private var dismiss
     @State private var displayName = ""
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var newAvatar: Data?
-    @State private var removeAvatar = false
-    @State private var photoError = false
 
-    private var previewProfile: SocialProfile? {
-        guard let current = social.profile else { return nil }
-        var preview = SocialProfile(userID: current.userID, username: current.username, displayName: displayName)
-        if removeAvatar { preview.avatar = nil }
-        else if let newAvatar { preview.avatar = newAvatar.base64EncodedString() }
-        else { preview.avatar = current.avatar }
-        return preview
+    private var initials: String {
+        String((social.profile?.title ?? "?").replacingOccurrences(of: "@", with: "").prefix(2)).uppercased()
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(spacing: 12) {
-                        FriendAvatar(profile: previewProfile, size: 110)
-                        PhotosPicker(selection: $pickerItem, matching: .images) {
-                            Text(L10n.text("Choisir une photo", "Choose a photo")).font(.subheadline.weight(.semibold))
+                    VStack(spacing: 10) {
+                        ProfilePhotoControl(initials: initials) {
+                            LocalAvatar(initials: initials, size: 110)
                         }
-                        if previewProfile?.avatar != nil {
-                            Button(role: .destructive) { newAvatar = nil; removeAvatar = true; pickerItem = nil } label: {
-                                Text(L10n.text("Retirer la photo", "Remove photo")).font(.subheadline)
-                            }
-                        }
-                        if photoError {
-                            Text(L10n.text("Cette image n'a pas pu être utilisée.", "This image couldn't be used."))
-                                .font(.footnote).foregroundColor(.red)
-                        }
+                        Text(L10n.text("Touche la photo pour la changer", "Tap the photo to change it"))
+                            .font(.footnote).foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
@@ -665,8 +632,8 @@ private struct EditProfileView: View {
                 Section {
                     TextField(L10n.text("Nom affiché", "Display name"), text: $displayName)
                 } footer: {
-                    Text(L10n.text("Ta photo et ton nom sont visibles par les personnes avec qui tu as une demande ou un abonnement. Ton pseudo @\(social.profile?.username ?? "") ne change pas.",
-                                   "Your photo and name are visible to people you have a request or follow with. Your @\(social.profile?.username ?? "") username doesn't change."))
+                    Text(L10n.text("Ta photo (la même que dans Profil) et ton nom sont visibles par les personnes avec qui tu as une demande ou un abonnement. Ton pseudo @\(social.profile?.username ?? "") ne change pas.",
+                                   "Your photo (the same as in Profile) and name are visible to people you have a request or follow with. Your @\(social.profile?.username ?? "") username doesn't change."))
                 }
                 if let error = social.errorMessage {
                     Section { Text(error).font(.footnote).foregroundColor(.red) }
@@ -677,30 +644,18 @@ private struct EditProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Annuler", "Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("Enregistrer", "Save")) { save() }.disabled(social.isBusy)
+                    Button(L10n.text("Enregistrer", "Save")) {
+                        Task {
+                            await social.updateDisplayName(displayName)
+                            if social.errorMessage == nil { dismiss() }
+                        }
+                    }
+                    .disabled(social.isBusy)
                 }
             }
             .onAppear { displayName = social.profile?.displayName ?? "" }
-            .onChange(of: pickerItem) { _, item in
-                guard let item else { return }
-                Task {
-                    photoError = false
-                    if let data = try? await item.loadTransferable(type: Data.self), let prepared = AvatarCache.prepare(data) {
-                        newAvatar = prepared; removeAvatar = false
-                    } else { photoError = true }
-                }
-            }
         }
         .tint(.themeAccent)
-    }
-
-    private func save() {
-        let current = social.profile?.avatar.flatMap { Data(base64Encoded: $0) }
-        let avatar: Data? = removeAvatar ? nil : (newAvatar ?? current)
-        Task {
-            await social.updateProfile(displayName: displayName, avatarJPEG: avatar)
-            if social.errorMessage == nil { dismiss() }
-        }
     }
 }
 

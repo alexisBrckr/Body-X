@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1AF0EA63FA74161B2DC5210 /* AvatarCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9380A09343FF4926B27A2928 /* AvatarCodec.swift */; };
+		8862688CD36C401895D0115A /* ProfilePhotoControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */; };
 		D22F32A8307BE8BB005A0FD3 /* DataMigrationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22F32A7307BE8BB005A0FD3 /* DataMigrationManager.swift */; };
 		D22F32AA307BE8BB005A0FD3 /* DataRecoveryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22F32A9307BE8BB005A0FD3 /* DataRecoveryView.swift */; };
 		D23CE8AE306ADCA800DC7939 /* Person.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23CE8AD306ADCA800DC7939 /* Person.swift */; };
@@ -74,6 +76,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		9380A09343FF4926B27A2928 /* AvatarCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarCodec.swift; sourceTree = "<group>"; };
+		4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePhotoControl.swift; sourceTree = "<group>"; };
 		D2052684308E6901005AA618 /* Body XUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Body XUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D2076F872FCF7DE9002CD208 /* Body X.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Body X.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D22F32A7307BE8BB005A0FD3 /* DataMigrationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataMigrationManager.swift; sourceTree = "<group>"; };
@@ -368,6 +372,8 @@
 			isa = PBXGroup;
 			children = (
 				D2B6336530D45C4300D50A7A /* FriendsView.swift */,
+				9380A09343FF4926B27A2928 /* AvatarCodec.swift */,
+				4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */,
 			);
 			path = Social;
 			sourceTree = "<group>";
@@ -563,6 +569,8 @@
 				D2B6336330D45C4300D50A7B /* SupabaseSocialStore.swift in Sources */,
 				D2B6336430D45C4300D50A7B /* SocialCoordinator.swift in Sources */,
 				D2B6336530D45C4300D50A7B /* FriendsView.swift in Sources */,
+				D1AF0EA63FA74161B2DC5210 /* AvatarCodec.swift in Sources */,
+				8862688CD36C401895D0115A /* ProfilePhotoControl.swift in Sources */,
 				D2B6324930D45C4300D50A7A /* AccountSectionView.swift in Sources */,
 				D2B6323230D459EC00D50A7A /* SessionCoordinator.swift in Sources */,
 				D22F32AA307BE8BB005A0FD3 /* DataRecoveryView.swift in Sources */,

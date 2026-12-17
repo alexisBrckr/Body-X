@@ -35,6 +35,9 @@ final class SocialCoordinator: ObservableObject {
         else { sharing = SharingPreferences() }
 
         session.$state.sink { [weak self] state in self?.sessionChanged(state) }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .seconds(1), scheduler: RunLoop.main)
+            .sink { [weak self] _ in Task { await self?.reconcileAvatar() } }.store(in: &cancellables)
         journal.$encounters.dropFirst().debounce(for: .seconds(5), scheduler: RunLoop.main)
             .sink { [weak self] _ in Task { await self?.publishStats() } }.store(in: &cancellables)
     }
@@ -70,6 +73,7 @@ final class SocialCoordinator: ObservableObject {
             }
             self.isLoaded = true
         }
+        await reconcileAvatar()
         await publishStats()
     }
 
@@ -122,13 +126,39 @@ final class SocialCoordinator: ObservableObject {
         await refresh()
     }
 
-    /// Modifie le nom affiché et/ou la photo. `avatarJPEG` nil retire la photo.
-    func updateProfile(displayName: String, avatarJPEG: Data?) async {
-        guard let store, let me else { return }
+    /// Modifie le nom affiché (la photo est gérée par `reconcileAvatar`).
+    func updateDisplayName(_ displayName: String) async {
+        guard let store, let me, let current = profile else { return }
         let name = String(displayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-        let encoded = avatarJPEG?.base64EncodedString()
-        await run { try await store.updateProfile(userID: me, displayName: name, avatar: encoded) }
+        await run { try await store.updateProfile(userID: me, displayName: name, avatar: current.avatar) }
         await refresh()
+    }
+
+    // MARK: Photo de profil (partagée avec l'écran Profil)
+
+    /// Garde la photo de profil locale et celle du serveur identiques, dans les deux sens :
+    /// - changée ici (Profil ou Amis) : elle est publiée ;
+    /// - changée depuis un autre appareil : elle est reprise ici ;
+    /// - première fois : on publie ma photo locale, ou on reprend celle du serveur si je n'en ai pas.
+    func reconcileAvatar() async {
+        guard let store, let me, let current = profile else { return }
+        let local = AvatarCodec.localAvatar(defaults)
+        let server = current.avatar ?? ""
+        let last = defaults.string(forKey: "social.lastAvatar")
+        if local == server { defaults.set(local, forKey: "social.lastAvatar"); return }
+
+        let localChanged = last != nil ? local != last : !local.isEmpty
+        if localChanged {
+            do {
+                try await store.updateProfile(userID: me, displayName: current.displayName, avatar: local.isEmpty ? nil : local)
+                defaults.set(local, forKey: "social.lastAvatar")
+                profile = SocialProfile(userID: current.userID, username: current.username,
+                                        displayName: current.displayName, avatar: local.isEmpty ? nil : local)
+            } catch { /* nouvel essai à la prochaine synchro */ }
+        } else {
+            AvatarCodec.apply(server, to: defaults)
+            defaults.set(server, forKey: "social.lastAvatar")
+        }
     }
 
     func setSharing(_ key: StatKey, _ on: Bool) {

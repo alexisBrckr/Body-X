@@ -29,10 +29,6 @@ struct ProfileView: View {
     @AppStorage("settings.privacyMode") private var privacyMode: Bool = false
     @AppStorage("settings.privacyShield") private var privacyShield: Bool = false
     @AppStorage("settings.language") var languageRaw: String = AppLanguage.french.rawValue
-    @State private var showPhotoSourceDialog = false
-    @State private var showPhotoPicker = false
-    @State private var photoSourceType: UIImagePickerController.SourceType = .photoLibrary
-    @State private var showEmojiEditor = false
     @State private var photoAccessAlertMessage = ""
     @State private var showPhotoAccessAlert = false
     @State private var supportedBiometryType: LABiometryType = .none
@@ -53,13 +49,6 @@ struct ProfileView: View {
     @State var showBackupError = false
 
     let genders = ["Non précisé", "Femme", "Homme", "Non-binaire", "Autre"]
-    private let emojiSuggestions: [String] = ["😀","😎","🥰","😘","🤩","😈","🥳","🤍","🔥","✨","🌹","🦋","🍸","🎵","☕️","🌙"]
-    private let emojiColorPresets: [Color] = [
-        Color(hex: "#C084FC"), Color(hex: "#F472B6"), Color(hex: "#60A5FA"),
-        Color(hex: "#34D399"), Color(hex: "#F59E0B"), Color(hex: "#F87171"),
-        Color(hex: "#A3A3A3"), Color(hex: "#1F2937")
-    ]
-
     private var firstNameBinding: Binding<String> {
         Binding(
             get: { firstName },
@@ -158,9 +147,7 @@ struct ProfileView: View {
             List {
                 Section {
                     VStack(spacing: 14) {
-                        Button {
-                            showPhotoSourceDialog = true
-                        } label: {
+                        ProfilePhotoControl(initials: avatarInitials) {
                             AvatarView(
                                 initials: avatarInitials,
                                 gender: nil,
@@ -171,7 +158,6 @@ struct ProfileView: View {
                                 respectsPrivacyMode: false
                             )
                         }
-                        .buttonStyle(.plain)
 
                         VStack(spacing: 4) {
                             Text(!firstName.isEmpty ? firstName
@@ -214,14 +200,6 @@ struct ProfileView: View {
                 refreshAuthenticationMethods()
             }
         }
-            .sheet(isPresented: $showPhotoPicker) {
-                ImagePicker(sourceType: photoSourceType, allowsEditing: true) { image in
-                    if let jpegData = image.jpegData(compressionQuality: 0.85) {
-                        imageBase64 = jpegData.base64EncodedString()
-                        customEmoji = ""
-                    }
-                }
-            }
             .sheet(isPresented: $showPasscodeSetup) {
                 passcodeSetupSheet
             }
@@ -238,120 +216,6 @@ struct ProfileView: View {
                 allowsMultipleSelection: false
             ) { result in
                 handleBackupImport(result)
-            }
-            .confirmationDialog(L10n.text("Photo de profil", "Profile photo"), isPresented: $showPhotoSourceDialog, titleVisibility: .visible) {
-                Button(L10n.text("Choisir une photo", "Choose a photo")) {
-                    requestPhotoLibraryAccessAndPresentPicker()
-                }
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button(L10n.text("Prendre une photo", "Take a photo")) {
-                        requestCameraAccessAndPresentPicker()
-                    }
-                }
-                Button(L10n.text("Personnaliser avec un emoji", "Customize with emoji")) {
-                    showEmojiEditor = true
-                }
-                if !imageBase64.isEmpty {
-                    Button(L10n.text("Supprimer la photo", "Delete photo"), role: .destructive) {
-                        imageBase64 = ""
-                    }
-                }
-                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
-            }
-            .sheet(isPresented: $showEmojiEditor) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(spacing: 18) {
-                            AvatarView(
-                                initials: firstName.isEmpty ? "?" : String(firstName.prefix(2)).uppercased(),
-                                gender: nil,
-                                photoDataBase64: "",
-                                customEmoji: customEmoji,
-                                customEmojiBackgroundHex: customEmojiBgHex,
-                                size: 92,
-                                respectsPrivacyMode: false
-                            )
-                            .padding(.top, 6)
-                            
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Emoji")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(.secondary)
-
-                                TextField(L10n.text("Emoji personnalisé", "Custom emoji"), text: Binding(
-                                    get: { customEmoji },
-                                    set: { newValue in
-                                        let emoji = InputSanitizer.cleanEmoji(newValue)
-                                        customEmoji = emoji
-                                        if !emoji.isEmpty {
-                                            imageBase64 = ""
-                                        }
-                                    }
-                                ))
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
-                                    ForEach(emojiSuggestions, id: \.self) { emoji in
-                                        Button {
-                                            customEmoji = InputSanitizer.cleanEmoji(emoji)
-                                            imageBase64 = ""
-                                        } label: {
-                                            Text(emoji)
-                                                .font(.system(size: 24))
-                                                .frame(width: 40, height: 40)
-                                                .background(Color.themeSurface)
-                                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(L10n.text("Couleur de fond", "Background color"))
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                                
-                                HStack(spacing: 12) {
-                                    ForEach(Array(emojiColorPresets.enumerated()), id: \.offset) { _, color in
-                                        Button {
-                                            customEmojiBgHex = color.toHexString()
-                                        } label: {
-                                            Circle()
-                                                .fill(color)
-                                                .frame(width: 30, height: 30)
-                                                .overlay(
-                                                    Circle()
-                                                        .stroke(
-                                                            customEmojiBgHex == color.toHexString()
-                                                            ? Color.themeAccent : Color.clear,
-                                                            lineWidth: 2
-                                                        )
-                                                )
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal)
-                        .padding(.bottom)
-                    }
-                    .navigationTitle(L10n.text("Avatar Emoji", "Emoji Avatar"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("OK") {
-                                if !customEmoji.isEmpty {
-                                    imageBase64 = ""
-                                }
-                                showEmojiEditor = false
-                            }
-                                .foregroundColor(.themeAccent)
-                        }
-                    }
-                }
             }
             .alert(L10n.text("Restaurer la sauvegarde précédente ?", "Restore previous backup?"), isPresented: $showRestorePrevious) {
                 Button(L10n.text("Restaurer", "Restore")) { vm.restoreAutomaticRecoveryBackup() }
@@ -660,30 +524,6 @@ struct ProfileView: View {
         }
     }
 
-    private func requestPhotoLibraryAccessAndPresentPicker() {
-        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        switch status {
-        case .authorized, .limited:
-            presentPhotoPicker(sourceType: .photoLibrary)
-        case .notDetermined:
-            PHPhotoLibrary.requestAuthorization(for: .readWrite) { newStatus in
-                Task { @MainActor in
-                    handlePhotoLibraryAuthorization(newStatus)
-                }
-            }
-        case .denied, .restricted:
-            showPhotoAccessAlert(message: L10n.text(
-                "Autorise l’accès aux photos dans Réglages > Body X > Photos.",
-                "Allow photo access in Settings > Body X > Photos."
-            ))
-        @unknown default:
-            showPhotoAccessAlert(message: L10n.text(
-                "Impossible d’accéder à la photothèque pour le moment.",
-                "Unable to access the photo library right now."
-            ))
-        }
-    }
-
     private func requestLockActivation() {
         hasAppPasscode = AppPasscodeStore.hasPasscode
 
@@ -800,65 +640,6 @@ struct ProfileView: View {
         newPasscode = ""
         confirmPasscode = ""
         passcodeSetupError = ""
-    }
-
-    private func handlePhotoLibraryAuthorization(_ status: PHAuthorizationStatus) {
-        if status == .authorized || status == .limited {
-            presentPhotoPicker(sourceType: .photoLibrary)
-        } else {
-            showPhotoAccessAlert(message: L10n.text(
-                "Autorise l’accès aux photos dans Réglages > Body X > Photos.",
-                "Allow photo access in Settings > Body X > Photos."
-            ))
-        }
-    }
-
-    private func requestCameraAccessAndPresentPicker() {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            showPhotoAccessAlert(message: L10n.text(
-                "La caméra n’est pas disponible sur cet appareil.",
-                "The camera is not available on this device."
-            ))
-            return
-        }
-
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            presentPhotoPicker(sourceType: .camera)
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
-                Task { @MainActor in
-                    if granted {
-                        presentPhotoPicker(sourceType: .camera)
-                    } else {
-                        showPhotoAccessAlert(message: L10n.text(
-                            "Autorise l’accès à la caméra dans Réglages > Body X > Appareil photo.",
-                            "Allow camera access in Settings > Body X > Camera."
-                        ))
-                    }
-                }
-            }
-        case .denied, .restricted:
-            showPhotoAccessAlert(message: L10n.text(
-                "Autorise l’accès à la caméra dans Réglages > Body X > Appareil photo.",
-                "Allow camera access in Settings > Body X > Camera."
-            ))
-        @unknown default:
-            showPhotoAccessAlert(message: L10n.text(
-                "Impossible d’accéder à la caméra pour le moment.",
-                "Unable to access the camera right now."
-            ))
-        }
-    }
-
-    private func presentPhotoPicker(sourceType: UIImagePickerController.SourceType) {
-        showPhotoSourceDialog = false
-        photoSourceType = sourceType
-
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            showPhotoPicker = true
-        }
     }
 
     private func showPhotoAccessAlert(message: String) {
