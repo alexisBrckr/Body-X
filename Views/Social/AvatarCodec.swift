@@ -44,14 +44,21 @@ enum AvatarCodec {
         if avatar.hasPrefix("emoji:") {
             let body = avatar.dropFirst("emoji:".count)
             let parts = body.split(separator: "|", maxSplits: 1).map(String.init)
-            return (parts.first, parts.count > 1 ? parts[1] : nil, nil)
+            // Données venant du serveur : un seul emoji, une couleur hexadécimale valide, rien d'autre.
+            let emoji = parts.first.map { String($0.prefix(1)) }
+            let hex = parts.count > 1 ? parts[1] : nil
+            let validHex = hex.flatMap { h -> String? in
+                let digits = h.hasPrefix("#") ? String(h.dropFirst()) : h
+                return (digits.count == 6 || digits.count == 8) && digits.allSatisfy(\.isHexDigit) ? h : nil
+            }
+            return (emoji, validHex, nil)
         }
         return (nil, nil, avatar)
     }
 
     /// Recadre au carré, réduit à 256 px et compresse sous la limite du serveur.
     static func compressed(photoBase64: String) -> String? {
-        guard let data = Data(base64Encoded: photoBase64), let source = UIImage(data: data) else { return nil }
+        guard let source = SafeImage.decode(base64: photoBase64, maxPixel: 1024) else { return nil }
         let side = min(source.size.width, source.size.height)
         guard side > 0 else { return nil }
         let target = CGSize(width: 256, height: 256)
