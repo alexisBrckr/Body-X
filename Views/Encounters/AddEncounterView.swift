@@ -148,7 +148,7 @@ struct AddEncounterView: View {
                             }
                             .buttonStyle(.plain)
                             
-                            Text(L10n.text("Touchez l’avatar pour ajouter une photo", "Tap the avatar to add a photo"))
+                            Text(L10n.text("Ajouter une photo", "Add a photo"))
                                 .font(.system(size: 12))
                                 .foregroundColor(.secondary)
                             if !firstName.isEmpty {
@@ -247,12 +247,7 @@ struct AddEncounterView: View {
                 // MARK: Lieu
                 Section {
                     Toggle(isOn: $pinOnMap) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.text("Afficher sur la map", "Show on map"))
-                            Text(L10n.text("Ville et point ci-dessous, partout dans le monde.", "City and pin below, anywhere in the world."))
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                        }
+                        Text(L10n.text("Afficher sur la map", "Show on map"))
                     }
                     .tint(.themeAccent)
 
@@ -321,7 +316,7 @@ struct AddEncounterView: View {
                         Label(L10n.text("Position enregistrée", "Position saved"), systemImage: "checkmark.circle.fill")
                             .font(.footnote).foregroundColor(.green)
                     } else if pinOnMap && !(precisePlace.isEmpty && city.isEmpty) && addressAutocomplete.suggestions.isEmpty {
-                        Label(L10n.text("Adresse introuvable ? Place le point toi-même.", "Address not found? Place the pin yourself."),
+                        Label(L10n.text("Adresse introuvable : place le point.", "Address not found: place the pin."),
                               systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote).foregroundColor(.orange)
                     }
@@ -339,9 +334,6 @@ struct AddEncounterView: View {
                     .tint(.themeAccent)
                 } header: {
                     Text(L10n.text("Lieu", "Place"))
-                } footer: {
-                    Text(L10n.text("Chaque rencontre peut être placée n'importe où : ville, adresse ou point choisi sur la carte.",
-                                   "Every encounter can be placed anywhere: city, address or a pin you choose on the map."))
                 }
 
                 // MARK: Note

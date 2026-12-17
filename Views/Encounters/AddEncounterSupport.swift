@@ -110,14 +110,14 @@ struct MapPinPickerView: View {
                 }
             }
             .overlay(alignment: .top) {
-                Text(notFound ? L10n.text("Lieu introuvable : touche la carte pour placer le point", "Place not found: tap the map to drop the pin")
-                     : picked == nil ? L10n.text("Cherche un lieu ou touche la carte pour placer le point", "Search a place or tap the map to drop the pin")
-                     : L10n.text("Touche ailleurs pour déplacer le point", "Tap elsewhere to move the pin"))
-                    .font(.footnote.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, 10)
+                if notFound || picked == nil {
+                    Text(notFound ? L10n.text("Lieu introuvable", "Place not found")
+                                  : L10n.text("Touche la carte pour placer le point", "Tap the map to drop the pin"))
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.top, 10)
+                }
             }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: L10n.text("Ville, adresse, lieu (monde entier)", "City, address, place (worldwide)"))

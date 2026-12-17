@@ -196,12 +196,9 @@ struct AccountAuthSheet: View {
 
     private var subtitle: String {
         switch mode {
-        case .signIn: return L10n.text("Retrouve ton journal sur tous tes appareils, chiffré de bout en bout.",
-                                       "Find your journal on all your devices, end-to-end encrypted.")
-        case .signUp: return L10n.text("Crée ton compte pour synchroniser et retrouver tes amis.",
-                                       "Create your account to sync and find your friends.")
-        case .forgotPassword: return L10n.text("Entre ton e-mail, on t'envoie un lien pour choisir un nouveau mot de passe.",
-                                               "Enter your email and we'll send you a link to choose a new password.")
+        case .signIn: return L10n.text("Retrouve ton journal sur tous tes appareils.", "Find your journal on all your devices.")
+        case .signUp: return L10n.text("Synchronise et retrouve tes amis.", "Sync and find your friends.")
+        case .forgotPassword: return L10n.text("Entre ton e-mail pour recevoir un lien.", "Enter your email to get a link.")
         }
     }
 

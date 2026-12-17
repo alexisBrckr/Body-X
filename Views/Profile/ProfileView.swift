@@ -221,7 +221,7 @@ struct ProfileView: View {
                 Button(L10n.text("Restaurer", "Restore")) { vm.restoreAutomaticRecoveryBackup() }
                 Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
             } message: {
-                Text(L10n.text("Ton journal actuel est sauvegardé avant le remplacement.", "Your current journal is backed up before replacement."))
+                Text(L10n.text("Ton journal actuel est sauvegardé avant.", "Your current journal is backed up first."))
             }
             .alert(L10n.text("Tout supprimer ?", "Delete everything?"), isPresented: $showDeleteAll) {
                 Button(L10n.text("Supprimer", "Delete"), role: .destructive) {
@@ -233,10 +233,7 @@ struct ProfileView: View {
                 }
                 Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
             } message: {
-                Text(sync.status == .ready
-                     ? L10n.text("Cette action est irréversible. La synchronisation est active : une suppression de nombreuses entrées te demandera une confirmation avant d'être envoyée à tes autres appareils.",
-                                 "This cannot be undone. Sync is on: deleting many entries will ask for confirmation before reaching your other devices.")
-                     : L10n.text("Cette action est irréversible.", "This action cannot be undone."))
+                Text(L10n.text("Cette action est irréversible.", "This action cannot be undone."))
             }
             .alert(L10n.text("Accès requis", "Access required"), isPresented: $showPhotoAccessAlert) {
                 Button("OK", role: .cancel) {}
@@ -376,7 +373,7 @@ struct ProfileView: View {
                         .tint(.themeAccent)
 
                     if privacyMode {
-                        Label(L10n.text("Noms, photos et notes privées sont masqués dans l’app.", "Names, photos, and private notes are hidden in the app."), systemImage: "eye.slash.fill")
+                        Label(L10n.text("Noms, photos et notes masqués.", "Names, photos and notes hidden."), systemImage: "eye.slash.fill")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -389,7 +386,7 @@ struct ProfileView: View {
                         Label(L10n.text("Voir la politique", "View policy"), systemImage: "hand.raised.fill")
                     }
 
-                    Text(L10n.text("Résumé : les données restent sur cet appareil. Les sauvegardes exportées sont en clair.", "Summary: data stays on this device. Exported backups are plain text."))
+                    Text(L10n.text("Données sur cet appareil. Exports en clair.", "Data stays on this device. Exports are plain text."))
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
@@ -435,8 +432,7 @@ struct ProfileView: View {
                 }
                 .foregroundColor(.themeAccent)
             } footer: {
-                Text(L10n.text("Récupère l'état de ton journal avant la dernière modification enregistrée. L'état actuel est d'abord mis de côté.",
-                               "Recovers your journal as it was before the last saved change. The current state is set aside first."))
+                Text(L10n.text("Revient à l'état avant la dernière modification.", "Goes back to before the last change."))
             }
                 Section {
                     Button {
@@ -462,7 +458,7 @@ struct ProfileView: View {
                     .foregroundColor(.themeAccent)
                     .disabled(vm.encounters.isEmpty)
 
-                    Text(L10n.text("Le fichier de transfert restaure automatiquement profil et rencontres. La note reste seulement lisible en clair. Garde ces fichiers dans un endroit sécurisé.", "The transfer file automatically restores profile and encounters. The note remains readable only. Keep these files in a secure place."))
+                    Text(L10n.text("Garde ces fichiers en lieu sûr.", "Keep these files somewhere safe."))
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 } header: {

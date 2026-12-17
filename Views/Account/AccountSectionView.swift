@@ -39,9 +39,7 @@ struct AccountSectionView: View {
         } header: {
             Text(L10n.text("Compte (optionnel)", "Account (optional)"))
         } footer: {
-            Text(L10n.text(
-                "Body X fonctionne sans compte. Tes rencontres restent chiffrées sur cet appareil et ne sont jamais envoyées au compte.",
-                "Body X works without an account. Your encounters stay encrypted on this device and are never sent to the account."))
+            Text(L10n.text("Sans compte, tout reste sur cet appareil.", "Without an account, everything stays on this device."))
         }
     }
 
@@ -85,8 +83,7 @@ struct AccountSectionView: View {
         } header: {
             Text(L10n.text("Compte", "Account"))
         } footer: {
-            Text(L10n.text("Se déconnecter ne supprime pas ton journal : il reste sur cet appareil.",
-                           "Signing out does not delete your journal: it stays on this device."))
+            Text(L10n.text("Ton journal reste sur cet appareil.", "Your journal stays on this device."))
         }
         .confirmationDialog(L10n.text("Se déconnecter ?", "Sign out?"),
                             isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
@@ -226,8 +223,7 @@ extension AccountSectionView {
                         .autocorrectionDisabled()
                         .font(.system(.body, design: .monospaced))
                 } footer: {
-                    Text(L10n.text("Le code affiché lors de l'activation de la synchronisation, sur ton premier appareil.",
-                                   "The code shown when you turned on sync on your first device."))
+                    Text(L10n.text("Affiché à l'activation, sur ton premier appareil.", "Shown when you turned on sync on your first device."))
                 }
                 if sync.failure == .invalidCode {
                     Text(failureMessage(.invalidCode)).foregroundColor(.red).font(.footnote)

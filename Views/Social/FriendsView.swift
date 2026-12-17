@@ -15,8 +15,8 @@ struct FriendsTabView: View {
                     FriendsEmptyState(
                         icon: "person.2.fill",
                         title: L10n.text("Retrouve tes amis", "Find your friends"),
-                        message: L10n.text("Connecte-toi pour suivre tes amis et partager, si tu veux, quelques statistiques. Tes rencontres ne sont jamais partagées.",
-                                           "Sign in to follow your friends and, if you want, share a few statistics. Your encounters are never shared."),
+                        message: L10n.text("Connecte-toi pour suivre tes amis et partager des statistiques.",
+                                           "Sign in to follow your friends and share statistics."),
                         buttonTitle: L10n.text("Se connecter", "Sign in")) { showAuth = true }
                 } else if !social.isLoaded {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -86,8 +86,8 @@ private struct CreateProfileView: View {
                 FriendsEmptyState(
                     icon: "person.crop.circle.badge.plus",
                     title: L10n.text("Crée ton profil", "Create your profile"),
-                    message: L10n.text("Ton profil est privé : on ne voit que ton pseudo, et toi seul décides des statistiques partagées avec les abonnés que tu acceptes.",
-                                       "Your profile is private: only your username is visible, and you alone decide which statistics are shared with followers you accept."))
+                    message: L10n.text("Ton profil est privé. Tu choisis ce que voient tes abonnés.",
+                                       "Your profile is private. You choose what followers see."))
                     .frame(height: 250)
                 VStack(spacing: 12) {
                     card {
@@ -98,9 +98,8 @@ private struct CreateProfileView: View {
                         }
                     }
                     Text(username.isEmpty || isValid
-                         ? L10n.text("3 à 20 caractères : minuscules, chiffres et _.", "3–20 characters: lowercase letters, digits and _.")
-                         : L10n.text("Format invalide : utilise seulement des minuscules sans accent, des chiffres ou _.",
-                                     "Invalid format: use only lowercase letters without accents, digits or _."))
+                         ? L10n.text("3 à 20 : minuscules, chiffres, _", "3–20: lowercase, digits, _")
+                         : L10n.text("Minuscules sans accent, chiffres ou _", "Lowercase without accents, digits or _"))
                         .font(.footnote)
                         .foregroundColor(username.isEmpty || isValid ? .secondary : .red)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,8 +187,7 @@ private struct FriendsHome: View {
 
     @ViewBuilder private var followingList: some View {
         if social.following.isEmpty {
-            InlineEmpty(icon: "magnifyingglass", text: L10n.text("Tu ne suis personne. Cherche un pseudo avec la barre de recherche.",
-                                                                "You follow nobody. Use the search bar to find a username."))
+            InlineEmpty(icon: "magnifyingglass", text: L10n.text("Aucun abonnement", "No following"))
         }
         ForEach(social.following) { relation in
             NavigationLink {
@@ -307,22 +305,6 @@ extension StatKey {
         case .repeatPeople: return L10n.text("Personnes revues", "Seen again")
         case .meetAgainPct: return L10n.text("Envie de revoir", "Would meet again")
         case .longestGapDays: return L10n.text("Plus longue pause", "Longest break")
-        }
-    }
-
-    var explanation: String {
-        switch self {
-        case .bodyCount, .kissCount, .preliCount: return L10n.text("Le nombre total de ce compteur", "The total of this counter")
-        case .totalCount: return L10n.text("Toutes catégories confondues", "All categories combined")
-        case .peopleCount: return L10n.text("Le nombre de personnes différentes", "The number of different people")
-        case .yearCount: return L10n.text("Bodycount de l'année en cours", "Bodycount for the current year")
-        case .monthCount: return L10n.text("Rencontres du mois en cours", "Encounters this month")
-        case .perMonth: return L10n.text("Rythme moyen depuis le début", "Average pace since the beginning")
-        case .bestMonthCount: return L10n.text("Le record sur un mois, sans la date", "Your monthly record, without the date")
-        case .avgRating: return L10n.text("Moyenne de tes notes Body", "Average of your Body ratings")
-        case .repeatPeople: return L10n.text("Revues au moins deux fois", "Seen at least twice")
-        case .meetAgainPct: return L10n.text("Part des rencontres que tu reverrais", "Share of encounters you would see again")
-        case .longestGapDays: return L10n.text("Le plus grand écart, en jours", "Longest gap, in days")
         }
     }
 
@@ -535,8 +517,7 @@ private struct FriendDetailView: View {
                     StatTilesGrid(stats: stats)
                 } else {
                     InlineEmpty(icon: "eye.slash",
-                                text: L10n.text("\(profile.title) ne partage aucune statistique avec toi pour l'instant.",
-                                                "\(profile.title) isn't sharing any statistics with you yet."))
+                                text: L10n.text("Aucune statistique partagée", "No shared statistics"))
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 24)
@@ -623,17 +604,12 @@ private struct EditProfileView: View {
                         ProfilePhotoControl(initials: initials) {
                             LocalAvatar(initials: initials, size: 110)
                         }
-                        Text(L10n.text("Touche la photo pour la changer", "Tap the photo to change it"))
-                            .font(.footnote).foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
                 }
                 Section {
                     TextField(L10n.text("Nom affiché", "Display name"), text: $displayName)
-                } footer: {
-                    Text(L10n.text("Ta photo (la même que dans Profil) et ton nom sont visibles par les personnes avec qui tu as une demande ou un abonnement. Ton pseudo @\(social.profile?.username ?? "") ne change pas.",
-                                   "Your photo (the same as in Profile) and name are visible to people you have a request or follow with. Your @\(social.profile?.username ?? "") username doesn't change."))
                 }
                 if let error = social.errorMessage {
                     Section { Text(error).font(.footnote).foregroundColor(.red) }
@@ -680,7 +656,7 @@ private struct SharingSettingsView: View {
             Form {
                 Section {
                     if preview.isEmpty {
-                        Label(L10n.text("Rien n'est partagé : tes abonnés ne voient aucun chiffre.", "Nothing is shared: followers see no numbers."),
+                        Label(L10n.text("Rien n'est partagé", "Nothing is shared"),
                               systemImage: "eye.slash")
                             .font(.subheadline).foregroundColor(.secondary)
                     } else {
@@ -690,8 +666,7 @@ private struct SharingSettingsView: View {
                 } header: {
                     Text(L10n.text("Ce que voient tes abonnés", "What your followers see"))
                 } footer: {
-                    Text(L10n.text("Seuls les abonnés que tu as acceptés voient ces chiffres. Jamais de lieu, de prénom, de date ni de détail de rencontre.",
-                                   "Only followers you accepted see these numbers. Never a place, name, date or encounter detail."))
+                    Text(L10n.text("Visible uniquement par tes abonnés acceptés.", "Only visible to followers you accepted."))
                 }
 
                 ForEach(groups, id: \.title) { group in
@@ -699,13 +674,10 @@ private struct SharingSettingsView: View {
                         ForEach(group.keys, id: \.self) { key in
                             Toggle(isOn: Binding(get: { social.sharing.enabled.contains(key) },
                                                  set: { social.setSharing(key, $0) })) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        if let emoji = key.emoji { Text(emoji) }
-                                        else { Image(systemName: key.symbol).foregroundColor(key.tint).frame(width: 20) }
-                                        Text(key.title)
-                                    }
-                                    Text(key.explanation).font(.caption).foregroundColor(.secondary)
+                                HStack(spacing: 8) {
+                                    if let emoji = key.emoji { Text(emoji).frame(width: 22) }
+                                    else { Image(systemName: key.symbol).foregroundColor(key.tint).frame(width: 22) }
+                                    Text(key.title)
                                 }
                             }
                         }
