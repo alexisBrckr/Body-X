@@ -36,6 +36,7 @@ struct EncounterMapView: View {
     @State private var detailEncounter: Encounter?
     @State private var selectedLocationGroup: EncounterAnnotation?
     @State private var addEncounterAnnotation: EncounterAnnotation?
+    @State private var listRowHeight: CGFloat = 72
     @State private var mapDisplayStyle: MapDisplayStyle = .standard
     @State private var selectedTypeFilter: MapTypeFilter = .all
 
@@ -309,6 +310,11 @@ struct EncounterMapView: View {
                         } label: {
                             EncounterRowView(encounter: item)
                                 .contentShape(Rectangle())
+                                .background(
+                                    GeometryReader { proxy in
+                                        Color.clear.onAppear { listRowHeight = max(proxy.size.height, 1) }
+                                    }
+                                )
                         }
                         .buttonStyle(.plain)
                         if item.id != annotation.encounters.last?.id {
@@ -317,7 +323,8 @@ struct EncounterMapView: View {
                     }
                 }
             }
-            .frame(maxHeight: 220)
+            // 1 rencontre : petite carte. 2 ou 3 : la liste s'adapte. 4 et plus : 3 lignes visibles, on fait défiler.
+            .frame(height: CGFloat(min(annotation.encounters.count, 3)) * (listRowHeight + 1))
 
             Button {
                 addEncounterAnnotation = annotation
