@@ -455,6 +455,32 @@ class EncounterViewModel: ObservableObject {
         }
     }
 
+    // MARK: - Synchronisation
+
+    /// Photo du journal pour la synchro ; `nil` tant que le journal n'est pas pleinement chargé
+    /// (on ne synchronise jamais un journal en erreur, pour ne rien effacer par accident).
+    func syncSnapshot() -> JournalSnapshot? {
+        guard loadingState != .loading, !loadingState.preventsWrites else { return nil }
+        return JournalSnapshot(persons: persons, encounters: encounters)
+    }
+
+    /// Applique les changements reçus d'un autre appareil, puis enregistre.
+    func applySyncChanges(_ changes: JournalChanges) {
+        guard !changes.isEmpty else { return }
+        performMutation {
+            for person in changes.persons {
+                if let index = persons.firstIndex(where: { $0.id == person.id }) { persons[index] = person }
+                else { persons.append(person) }
+            }
+            for encounter in changes.encounters {
+                if let index = encounters.firstIndex(where: { $0.id == encounter.id }) { encounters[index] = encounter }
+                else { encounters.append(encounter) }
+            }
+            encounters.removeAll { changes.deletedEncounterIDs.contains($0.id) }
+            persons.removeAll { changes.deletedPersonIDs.contains($0.id) }
+        }
+    }
+
     func encounters(forPersonID personID: UUID) -> [Encounter] {
         encounters
             .filter { $0.personId == personID }

@@ -6,6 +6,9 @@ struct AccountSectionView: View {
     @State private var showAuthSheet = false
     @State private var showSignOutConfirmation = false
     @State private var signOutError = false
+    @EnvironmentObject private var sync: SyncCoordinator
+    @State private var showRecoveryEntry = false
+    @State private var recoveryInput = ""
 
     var body: some View {
         if session.isAvailable {
@@ -44,7 +47,7 @@ struct AccountSectionView: View {
         let isPending: Bool = { if case .pendingLink = session.state { return true } else { return false } }()
         return Section {
             HStack(spacing: 12) {
-                Image(systemName: account.providers.contains("apple") ? "apple.logo" : "envelope.fill")
+                Image(systemName: account.providers.contains("apple") ? "apple.logo" : (account.providers.contains("google") ? "globe" : "envelope.fill"))
                     .foregroundColor(.themeAccent)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
@@ -66,6 +69,7 @@ struct AccountSectionView: View {
                           systemImage: "link")
                 }
             }
+            if !isPending { syncRows }
             Button(role: .destructive) {
                 showSignOutConfirmation = true
             } label: {
@@ -90,6 +94,110 @@ struct AccountSectionView: View {
         }
         .alert(L10n.text("Déconnexion impossible", "Could not sign out"), isPresented: $signOutError) {
             Button("OK", role: .cancel) {}
+        }
+    }
+}
+
+extension AccountSectionView {
+    @ViewBuilder fileprivate var syncRows: some View {
+        switch sync.status {
+        case .unavailable:
+            EmptyView()
+        case .checking:
+            HStack { ProgressView(); Text(L10n.text("Vérification…", "Checking…")).foregroundColor(.secondary) }
+        case .needsSetup:
+            Button {
+                Task { await sync.enable() }
+            } label: {
+                Label(L10n.text("Activer la synchronisation chiffrée", "Turn on encrypted sync"),
+                      systemImage: "lock.icloud")
+            }
+        case .needsRecoveryCode:
+            Button {
+                showRecoveryEntry = true
+            } label: {
+                Label(L10n.text("Entrer mon code de récupération", "Enter my recovery code"),
+                      systemImage: "key")
+            }
+            .sheet(isPresented: $showRecoveryEntry) { recoveryEntrySheet }
+        case .ready, .syncing:
+            HStack {
+                Label(L10n.text("Synchronisation chiffrée", "Encrypted sync"), systemImage: "checkmark.icloud")
+                Spacer()
+                if sync.status == .syncing { ProgressView() }
+                else if let last = sync.lastSync {
+                    Text(last, style: .time).font(.footnote).foregroundColor(.secondary)
+                }
+            }
+            Button {
+                Task { await sync.syncNow() }
+            } label: {
+                Text(L10n.text("Synchroniser maintenant", "Sync now"))
+            }
+            .disabled(sync.status == .syncing)
+        }
+        if let failure = sync.failure {
+            Text(failureMessage(failure)).font(.footnote).foregroundColor(.red)
+        }
+        if let code = sync.recoveryCodeToShow {
+            recoveryCodeCard(code)
+        }
+    }
+
+    fileprivate func failureMessage(_ failure: SyncCoordinator.Failure) -> String {
+        switch failure {
+        case .network: return L10n.text("Connexion impossible. Réessaie plus tard.", "Could not connect. Try again later.")
+        case .invalidCode: return L10n.text("Code incorrect.", "Incorrect code.")
+        case .keyExists: return L10n.text("La synchronisation est déjà activée sur un autre appareil : entre ton code de récupération.",
+                                          "Sync is already on for another device: enter your recovery code.")
+        case .other: return L10n.text("La synchronisation a échoué.", "Sync failed.")
+        }
+    }
+
+    fileprivate func recoveryCodeCard(_ code: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.text("Ton code de récupération", "Your recovery code")).font(.headline)
+            Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            Text(L10n.text(
+                "Note-le dans un endroit sûr. Il est affiché une seule fois. Sans lui, tu ne pourras pas ajouter un nouvel appareil, et personne, pas même nous, ne peut le retrouver.",
+                "Write it down somewhere safe. It is shown only once. Without it you cannot add a new device, and nobody, not even us, can recover it."))
+                .font(.footnote).foregroundColor(.secondary)
+            Button(L10n.text("J'ai noté mon code", "I saved my code")) { sync.recoveryCodeToShow = nil }
+                .buttonStyle(.borderedProminent).tint(.themeAccent)
+        }
+        .padding(.vertical, 4)
+    }
+
+    fileprivate var recoveryEntrySheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("XXXX-XXXX-XXXX-…", text: $recoveryInput)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.system(.body, design: .monospaced))
+                } footer: {
+                    Text(L10n.text("Le code affiché lors de l'activation de la synchronisation, sur ton premier appareil.",
+                                   "The code shown when you turned on sync on your first device."))
+                }
+                if sync.failure == .invalidCode {
+                    Text(failureMessage(.invalidCode)).foregroundColor(.red).font(.footnote)
+                }
+                Button(L10n.text("Déverrouiller", "Unlock")) {
+                    Task {
+                        await sync.restore(code: recoveryInput)
+                        if sync.status != .needsRecoveryCode { showRecoveryEntry = false; recoveryInput = "" }
+                    }
+                }
+                .disabled(recoveryInput.count < 8)
+            }
+            .navigationTitle(L10n.text("Code de récupération", "Recovery code"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Fermer", "Close")) { showRecoveryEntry = false }
+                }
+            }
         }
     }
 }

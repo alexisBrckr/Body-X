@@ -70,6 +70,9 @@ final class SessionCoordinator: ObservableObject {
         try await finishSignIn(account, startedAt: gen)
     }
 
+    /// Jeton pour les services liés au compte (synchronisation).
+    func accessToken() async throws -> String { try await provider.accessToken() }
+
     func sendPasswordReset(email: String) async throws {
         try await provider.sendPasswordReset(email: email)
     }
@@ -166,6 +169,7 @@ nonisolated struct UnavailableAuthProvider: AuthProvider {
     func signInWithApple(idToken: String, nonce: String) async throws -> AccountInfo { throw AccountError.unknown }
     func signInWithOAuth(provider: String, redirectURL: URL,
                          authenticate: @MainActor (URL) async throws -> URL) async throws -> AccountInfo { throw AccountError.unknown }
+    func accessToken() async throws -> String { throw AccountError.unknown }
     func sendPasswordReset(email: String) async throws { throw AccountError.unknown }
     func signOut() async throws {}
     func accountChanges() -> AsyncStream<AccountInfo?> { AsyncStream { _ in } }

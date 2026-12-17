@@ -25,6 +25,11 @@
 		D2B6323230D459EC00D50A7A /* SessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6322930D459EB00D50A7A /* SessionCoordinator.swift */; };
 		D2B6324830D45C4300D50A7A /* AccountAuthSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6324530D45C4300D50A7A /* AccountAuthSheet.swift */; };
 		D2B6324930D45C4300D50A7A /* AccountSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6324630D45C4300D50A7A /* AccountSectionView.swift */; };
+		D2B6335130D45C4300D50A7B /* JournalCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6335130D45C4300D50A7A /* JournalCrypto.swift */; };
+		D2B6335230D45C4300D50A7B /* SyncModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6335230D45C4300D50A7A /* SyncModels.swift */; };
+		D2B6335330D45C4300D50A7B /* RemoteSyncStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6335330D45C4300D50A7A /* RemoteSyncStore.swift */; };
+		D2B6335430D45C4300D50A7B /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6335430D45C4300D50A7A /* SyncEngine.swift */; };
+		D2B6335530D45C4300D50A7B /* SyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6335530D45C4300D50A7A /* SyncCoordinator.swift */; };
 		D2FDD6B92FCE00A900873C09 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D2FDD6B82FCE00A900873C09 /* Assets.xcassets */; };
 		D2FDD6BB2FCE00A900873C09 /* AvatarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FDD6A52FCE00A900873C09 /* AvatarView.swift */; };
 		D2FDD6BC2FCE00A900873C09 /* EncounterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FDD6AE2FCE00A900873C09 /* EncounterViewModel.swift */; };
@@ -88,6 +93,11 @@
 		D2B6324530D45C4300D50A7A /* AccountAuthSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountAuthSheet.swift; sourceTree = "<group>"; };
 		D2B6324630D45C4300D50A7A /* AccountSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSectionView.swift; sourceTree = "<group>"; };
 		D2B6324A30D45C6C00D50A7A /* Body X.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Body X.entitlements"; sourceTree = "<group>"; };
+		D2B6335130D45C4300D50A7A /* JournalCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalCrypto.swift; sourceTree = "<group>"; };
+		D2B6335230D45C4300D50A7A /* SyncModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncModels.swift; sourceTree = "<group>"; };
+		D2B6335330D45C4300D50A7A /* RemoteSyncStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSyncStore.swift; sourceTree = "<group>"; };
+		D2B6335430D45C4300D50A7A /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		D2B6335530D45C4300D50A7A /* SyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncCoordinator.swift; sourceTree = "<group>"; };
 		D2FDD6A42FCE00A900873C09 /* AddEncounterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEncounterView.swift; sourceTree = "<group>"; };
 		D2FDD6A52FCE00A900873C09 /* AvatarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarView.swift; sourceTree = "<group>"; };
 		D2FDD6A62FCE00A900873C09 /* BodyXApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyXApp.swift; sourceTree = "<group>"; };
@@ -197,6 +207,7 @@
 			isa = PBXGroup;
 			children = (
 				D2B6322C30D459EB00D50A7A /* Account */,
+				D2B6335A30D45C4300D50A7A /* Sync */,
 				D2FDD6B52FCE00A900873C09 /* SecureStorage.swift */,
 				D2FDD6B42FCE00A900873C09 /* RateLimiter.swift */,
 				D22F32A7307BE8BB005A0FD3 /* DataMigrationManager.swift */,
@@ -293,6 +304,18 @@
 				D2B6324630D45C4300D50A7A /* AccountSectionView.swift */,
 			);
 			path = Account;
+			sourceTree = "<group>";
+		};
+		D2B6335A30D45C4300D50A7A /* Sync */ = {
+			isa = PBXGroup;
+			children = (
+				D2B6335130D45C4300D50A7A /* JournalCrypto.swift */,
+				D2B6335230D45C4300D50A7A /* SyncModels.swift */,
+				D2B6335330D45C4300D50A7A /* RemoteSyncStore.swift */,
+				D2B6335430D45C4300D50A7A /* SyncEngine.swift */,
+				D2B6335530D45C4300D50A7A /* SyncCoordinator.swift */,
+			);
+			path = Sync;
 			sourceTree = "<group>";
 		};
 		D2CAC1F72FCCE1E8007AB629 = {
@@ -499,6 +522,11 @@
 				D2B6323030D459EC00D50A7A /* SupabaseConfig.swift in Sources */,
 				D2B6323130D459EC00D50A7A /* SupabaseAuthProvider.swift in Sources */,
 				D2B6324830D45C4300D50A7A /* AccountAuthSheet.swift in Sources */,
+				D2B6335130D45C4300D50A7B /* JournalCrypto.swift in Sources */,
+				D2B6335230D45C4300D50A7B /* SyncModels.swift in Sources */,
+				D2B6335330D45C4300D50A7B /* RemoteSyncStore.swift in Sources */,
+				D2B6335430D45C4300D50A7B /* SyncEngine.swift in Sources */,
+				D2B6335530D45C4300D50A7B /* SyncCoordinator.swift in Sources */,
 				D2B6324930D45C4300D50A7A /* AccountSectionView.swift in Sources */,
 				D2B6323230D459EC00D50A7A /* SessionCoordinator.swift in Sources */,
 				D22F32AA307BE8BB005A0FD3 /* DataRecoveryView.swift in Sources */,

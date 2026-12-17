@@ -28,6 +28,7 @@ private actor FakeAuthProvider: AuthProvider {
                          authenticate: @MainActor (URL) async throws -> URL) async throws -> AccountInfo {
         throw AccountError.unknown
     }
+    func accessToken() async throws -> String { "token" }
     func signInWithApple(idToken: String, nonce: String) async throws -> AccountInfo {
         try await respond()
     }

@@ -12,6 +12,8 @@ nonisolated protocol AuthProvider: Sendable {
     /// système et renvoie l'URL de rappel reçue.
     func signInWithOAuth(provider: String, redirectURL: URL,
                          authenticate: @MainActor (URL) async throws -> URL) async throws -> AccountInfo
+    /// Jeton d'accès valide (renouvelé si besoin) pour appeler l'API du backend.
+    func accessToken() async throws -> String
     func sendPasswordReset(email: String) async throws
     func signOut() async throws
     /// Changements de session venant du serveur (jeton expiré, compte supprimé ailleurs…).

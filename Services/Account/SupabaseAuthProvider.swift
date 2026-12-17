@@ -75,6 +75,12 @@ actor SupabaseAuthProvider: AuthProvider {
         return try persist(session)
     }
 
+    func accessToken() async throws -> String {
+        await refreshIfNeeded()
+        guard let token = sessionStore.load()?.accessToken else { throw AccountError.invalidCredentials }
+        return token
+    }
+
     func sendPasswordReset(email: String) async throws {
         _ = try await send(path: "/auth/v1/recover", body: ["email": email])
     }
