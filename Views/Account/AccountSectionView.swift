@@ -69,7 +69,14 @@ struct AccountSectionView: View {
                           systemImage: "link")
                 }
             }
-            if !isPending { syncRows }
+            if !isPending {
+                NavigationLink {
+                    FriendsView()
+                } label: {
+                    Label(L10n.text("Amis", "Friends"), systemImage: "person.2")
+                }
+                syncRows
+            }
             Button(role: .destructive) {
                 showSignOutConfirmation = true
             } label: {

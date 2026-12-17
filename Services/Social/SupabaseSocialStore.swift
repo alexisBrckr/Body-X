@@ -1,0 +1,99 @@
+import Foundation
+
+nonisolated struct SupabaseSocialStore: SocialStore {
+    let rest: SupabaseREST
+
+    private func uuid(_ value: Any?) -> UUID? { (value as? String).flatMap(UUID.init(uuidString:)) }
+
+    private func profile(_ row: [String: Any]) -> SocialProfile? {
+        guard let id = uuid(row["user_id"]), let username = row["username"] as? String else { return nil }
+        return SocialProfile(userID: id, username: username, displayName: row["display_name"] as? String ?? "")
+    }
+
+    func myProfile(userID: UUID) async throws -> SocialProfile? {
+        let rows = try await rest.rows("GET", "/rest/v1/profiles",
+                                       query: "select=user_id,username,display_name&user_id=eq.\(userID.uuidString.lowercased())")
+        return rows.first.flatMap(profile)
+    }
+
+    func createProfile(userID: UUID, username: String, displayName: String) async throws {
+        do {
+            _ = try await rest.request("POST", "/rest/v1/profiles",
+                                       body: [["user_id": userID.uuidString.lowercased(),
+                                               "username": username, "display_name": displayName]])
+        } catch SyncError.conflict { throw SocialError.usernameTaken }
+        catch SyncError.server { throw SocialError.usernameInvalid }
+    }
+
+    func relations(userID: UUID) async throws -> (following: [FollowRelation], followers: [FollowRelation]) {
+        let me = userID.uuidString.lowercased()
+        let rows = try await rest.rows("GET", "/rest/v1/follows",
+                                       query: "select=follower_id,followee_id,status&or=(follower_id.eq.\(me),followee_id.eq.\(me))")
+        let others = Set(rows.compactMap { row -> UUID? in
+            guard let a = uuid(row["follower_id"]), let b = uuid(row["followee_id"]) else { return nil }
+            return a == userID ? b : a
+        })
+        var profiles: [UUID: SocialProfile] = [:]
+        if !others.isEmpty {
+            let list = others.map { $0.uuidString.lowercased() }.joined(separator: ",")
+            for row in try await rest.rows("GET", "/rest/v1/profiles",
+                                           query: "select=user_id,username,display_name&user_id=in.(\(list))") {
+                if let p = profile(row) { profiles[p.userID] = p }
+            }
+        }
+        var following: [FollowRelation] = [], followers: [FollowRelation] = []
+        for row in rows {
+            guard let a = uuid(row["follower_id"]), let b = uuid(row["followee_id"]),
+                  let status = (row["status"] as? String).flatMap(FollowStatus.init(rawValue:)) else { continue }
+            if a == userID, let p = profiles[b] { following.append(.init(profile: p, status: status)) }
+            if b == userID, let p = profiles[a] { followers.append(.init(profile: p, status: status)) }
+        }
+        return (following.sorted { $0.profile.username < $1.profile.username },
+                followers.sorted { $0.profile.username < $1.profile.username })
+    }
+
+    func search(prefix: String) async throws -> [SocialProfile] {
+        let data = try await rest.request("POST", "/rest/v1/rpc/search_profiles", body: ["prefix": prefix])
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
+        return rows.compactMap(profile)
+    }
+
+    func follow(me: UUID, target: UUID) async throws {
+        _ = try await rest.request("POST", "/rest/v1/follows",
+                                   body: [["follower_id": me.uuidString.lowercased(),
+                                           "followee_id": target.uuidString.lowercased()]])
+    }
+
+    func accept(me: UUID, follower: UUID) async throws {
+        _ = try await rest.request("PATCH", "/rest/v1/follows",
+                                   query: "follower_id=eq.\(follower.uuidString.lowercased())&followee_id=eq.\(me.uuidString.lowercased())",
+                                   body: ["status": "accepted"])
+    }
+
+    func removeRelation(me: UUID, other: UUID) async throws {
+        let m = me.uuidString.lowercased(), o = other.uuidString.lowercased()
+        _ = try await rest.request("DELETE", "/rest/v1/follows",
+                                   query: "or=(and(follower_id.eq.\(m),followee_id.eq.\(o)),and(follower_id.eq.\(o),followee_id.eq.\(m)))")
+    }
+
+    func stats(of userIDs: [UUID]) async throws -> [UUID: SharedStats] {
+        guard !userIDs.isEmpty else { return [:] }
+        let list = userIDs.map { $0.uuidString.lowercased() }.joined(separator: ",")
+        var out: [UUID: SharedStats] = [:]
+        for row in try await rest.rows("GET", "/rest/v1/shared_stats", query: "select=user_id,stats&user_id=in.(\(list))") {
+            if let id = uuid(row["user_id"]), let json = row["stats"] as? [String: Any] { out[id] = SharedStats(json: json) }
+        }
+        return out
+    }
+
+    func publish(_ stats: SharedStats?, userID: UUID) async throws {
+        let id = userID.uuidString.lowercased()
+        guard let stats else {
+            _ = try await rest.request("DELETE", "/rest/v1/shared_stats", query: "user_id=eq.\(id)")
+            return
+        }
+        _ = try await rest.request("POST", "/rest/v1/shared_stats", query: "on_conflict=user_id",
+                                   body: [["user_id": id, "stats": stats.json]],
+                                   prefer: "resolution=merge-duplicates,return=minimal")
+    }
+}

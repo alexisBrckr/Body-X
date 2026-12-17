@@ -49,6 +49,11 @@
 		D2FDD6CC2FCE00A900873C09 /* EncounterRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FDD6AD2FCE00A900873C09 /* EncounterRowView.swift */; };
 		D2FDD6CD2FCE00A900873C09 /* RateLimiter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FDD6B42FCE00A900873C09 /* RateLimiter.swift */; };
 		D2FDD6CE2FCE00A900873C09 /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FDD6B72FCE00A900873C09 /* StatsView.swift */; };
+		D2B6336130D45C4300D50A7B /* SupabaseREST.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6336130D45C4300D50A7A /* SupabaseREST.swift */; };
+		D2B6336230D45C4300D50A7B /* SocialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6336230D45C4300D50A7A /* SocialModels.swift */; };
+		D2B6336330D45C4300D50A7B /* SupabaseSocialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6336330D45C4300D50A7A /* SupabaseSocialStore.swift */; };
+		D2B6336430D45C4300D50A7B /* SocialCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6336430D45C4300D50A7A /* SocialCoordinator.swift */; };
+		D2B6336530D45C4300D50A7B /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6336530D45C4300D50A7A /* FriendsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -117,6 +122,11 @@
 		D2FDD6B62FCE00A900873C09 /* StarRatingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarRatingView.swift; sourceTree = "<group>"; };
 		D2FDD6B72FCE00A900873C09 /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
 		D2FDD6B82FCE00A900873C09 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D2B6336130D45C4300D50A7A /* SupabaseREST.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseREST.swift; sourceTree = "<group>"; };
+		D2B6336230D45C4300D50A7A /* SocialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialModels.swift; sourceTree = "<group>"; };
+		D2B6336330D45C4300D50A7A /* SupabaseSocialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseSocialStore.swift; sourceTree = "<group>"; };
+		D2B6336430D45C4300D50A7A /* SocialCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialCoordinator.swift; sourceTree = "<group>"; };
+		D2B6336530D45C4300D50A7A /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -194,6 +204,7 @@
 			isa = PBXGroup;
 			children = (
 				D2B6324730D45C4300D50A7A /* Account */,
+				D2B6336B30D45C4300D50A7A /* Social */,
 				D28A0C7B2FD6D2250083171F /* Encounters */,
 				D28A0C7C2FD6D2250083171F /* Map */,
 				D28A0C7D2FD6D2250083171F /* Profile */,
@@ -208,6 +219,7 @@
 			children = (
 				D2B6322C30D459EB00D50A7A /* Account */,
 				D2B6335A30D45C4300D50A7A /* Sync */,
+				D2B6336A30D45C4300D50A7A /* Social */,
 				D2FDD6B52FCE00A900873C09 /* SecureStorage.swift */,
 				D2FDD6B42FCE00A900873C09 /* RateLimiter.swift */,
 				D22F32A7307BE8BB005A0FD3 /* DataMigrationManager.swift */,
@@ -314,6 +326,7 @@
 				D2B6335330D45C4300D50A7A /* RemoteSyncStore.swift */,
 				D2B6335430D45C4300D50A7A /* SyncEngine.swift */,
 				D2B6335530D45C4300D50A7A /* SyncCoordinator.swift */,
+				D2B6336130D45C4300D50A7A /* SupabaseREST.swift */,
 			);
 			path = Sync;
 			sourceTree = "<group>";
@@ -339,6 +352,24 @@
 				D2052684308E6901005AA618 /* Body XUITests.xctest */,
 				D2B6322530D4586700D50A7A /* Supabase.xcconfig */,
 			);
+			sourceTree = "<group>";
+		};
+		D2B6336A30D45C4300D50A7A /* Social */ = {
+			isa = PBXGroup;
+			children = (
+				D2B6336230D45C4300D50A7A /* SocialModels.swift */,
+				D2B6336330D45C4300D50A7A /* SupabaseSocialStore.swift */,
+				D2B6336430D45C4300D50A7A /* SocialCoordinator.swift */,
+			);
+			path = Social;
+			sourceTree = "<group>";
+		};
+		D2B6336B30D45C4300D50A7A /* Social */ = {
+			isa = PBXGroup;
+			children = (
+				D2B6336530D45C4300D50A7A /* FriendsView.swift */,
+			);
+			path = Social;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -527,6 +558,11 @@
 				D2B6335330D45C4300D50A7B /* RemoteSyncStore.swift in Sources */,
 				D2B6335430D45C4300D50A7B /* SyncEngine.swift in Sources */,
 				D2B6335530D45C4300D50A7B /* SyncCoordinator.swift in Sources */,
+				D2B6336130D45C4300D50A7B /* SupabaseREST.swift in Sources */,
+				D2B6336230D45C4300D50A7B /* SocialModels.swift in Sources */,
+				D2B6336330D45C4300D50A7B /* SupabaseSocialStore.swift in Sources */,
+				D2B6336430D45C4300D50A7B /* SocialCoordinator.swift in Sources */,
+				D2B6336530D45C4300D50A7B /* FriendsView.swift in Sources */,
 				D2B6324930D45C4300D50A7A /* AccountSectionView.swift in Sources */,
 				D2B6323230D459EC00D50A7A /* SessionCoordinator.swift in Sources */,
 				D22F32AA307BE8BB005A0FD3 /* DataRecoveryView.swift in Sources */,

@@ -28,7 +28,7 @@ nonisolated struct SupabaseSyncStore: RemoteSyncStore {
         let body: [String: Any] = ["user_id": userID, "wrapped_key": Self.hex(bundle.wrappedKey),
                                    "kdf_salt": Self.hex(bundle.salt)]
         do { _ = try await request("POST", "/rest/v1/key_bundles", body: [body]) }
-        catch SyncError.server { throw SyncError.keyBundleAlreadyExists }
+        catch SyncError.conflict { throw SyncError.keyBundleAlreadyExists }
     }
 
     func pull(after cursor: Int64, limit: Int) async throws -> [RemoteRecord] {
@@ -58,28 +58,11 @@ nonisolated struct SupabaseSyncStore: RemoteSyncStore {
 
     // MARK: Interne
 
+    private var rest: SupabaseREST { SupabaseREST(config: config, accessToken: accessToken, urlSession: urlSession) }
+
     private func request(_ method: String, _ path: String, query: String? = nil,
                          body: [[String: Any]]? = nil, prefer: String? = nil) async throws -> Data {
-        var components = URLComponents(url: config.url.appendingPathComponent(path), resolvingAgainstBaseURL: false)
-        components?.percentEncodedQuery = query
-        guard let url = components?.url else { throw SyncError.server }
-        var req = URLRequest(url: url)
-        req.httpMethod = method
-        req.setValue(config.publishableKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
-        if let body {
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
-        let data: Data, response: URLResponse
-        do { (data, response) = try await urlSession.data(for: req) } catch { throw SyncError.network }
-        guard let http = response as? HTTPURLResponse else { throw SyncError.server }
-        switch http.statusCode {
-        case 200..<300: return data
-        case 401, 403: throw SyncError.unauthorized
-        default: throw SyncError.server
-        }
+        try await rest.request(method, path, query: query, body: body, prefer: prefer)
     }
 
     static func hex(_ data: Data) -> String { "\\x" + data.map { String(format: "%02x", $0) }.joined() }

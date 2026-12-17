@@ -23,6 +23,7 @@ nonisolated enum SyncError: Error, Equatable {
     case server
     case keyBundleAlreadyExists
     case missingKey
+    case conflict
 }
 
 /// Dernier état synchronisé : sert à détecter ce qui a changé localement.
