@@ -148,6 +148,10 @@ private struct FriendsHome: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 18) {
+                titleBar
+
+                searchField
+
                 ProfileHeader(profile: social.profile, followers: acceptedFollowers.count,
                               following: social.following.filter { $0.status == .accepted }.count,
                               sharedCount: social.sharing.enabled.count,
@@ -176,10 +180,7 @@ private struct FriendsHome: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: L10n.text("Pseudo ou nom", "Username or name"))
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
+        .toolbar(.hidden, for: .navigationBar)
         .onChange(of: searchText) { _, value in Task { await social.search(value) } }
         .refreshable { await social.refresh() }
         .onAppear { if !requests.isEmpty { segment = .requests } }
@@ -190,18 +191,45 @@ private struct FriendsHome: View {
                 await social.refresh()
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if let profile = social.profile {
-                    ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel(L10n.text("Partager le profil", "Share profile"))
-                }
-            }
-        }
         .sheet(isPresented: $showSharing) { SharingSettingsView() }
         .sheet(isPresented: $showEdit) { EditProfileView() }
+    }
+
+    /// Titre « Amis » en grand, avec le partage du profil sur la même ligne.
+    private var titleBar: some View {
+        HStack {
+            Text(L10n.text("Amis", "Friends"))
+                .font(.system(size: 34, weight: .bold))
+            Spacer()
+            if let profile = social.profile {
+                ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.themeAccent)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(L10n.text("Partager le profil", "Share profile"))
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+            TextField(L10n.text("Pseudo ou nom", "Username or name"), text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(Color.themeSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     @ViewBuilder private var followingList: some View {
@@ -603,6 +631,7 @@ private struct FriendDetailView: View {
         .background(Color.themeBlack.ignoresSafeArea())
         .navigationTitle(profile.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
