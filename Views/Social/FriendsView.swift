@@ -150,6 +150,7 @@ private struct FriendsHome: View {
             LazyVStack(spacing: 18) {
                 ProfileHeader(profile: social.profile, followers: acceptedFollowers.count,
                               following: social.following.filter { $0.status == .accepted }.count,
+                              sharedCount: social.sharing.enabled.count,
                               onEdit: { showEdit = true }, onShare: { showSharing = true })
 
                 if searchText.trimmingCharacters(in: .whitespaces).count >= 1 {
@@ -417,6 +418,7 @@ private struct ProfileHeader: View {
     let profile: SocialProfile?
     let followers: Int
     let following: Int
+    let sharedCount: Int
     let onEdit: () -> Void
     let onShare: () -> Void
 
@@ -455,31 +457,51 @@ private struct ProfileHeader: View {
 
             HStack(spacing: 10) {
                 headerButton("pencil", L10n.text("Modifier le profil", "Edit profile"), action: onEdit)
-                headerButton("slider.horizontal.3", L10n.text("Stats partagées", "Shared stats"), action: onShare)
                 if let profile {
                     ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(width: 44, height: 40)
-                            .background(Color.themeAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .foregroundColor(.themeAccent)
+                        headerLabel("square.and.arrow.up", L10n.text("Partager le profil", "Share profile"))
                     }
-                    .accessibilityLabel(L10n.text("Inviter un ami", "Invite a friend"))
                 }
             }
+
+            Button(action: onShare) {
+                HStack(spacing: 12) {
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundColor(.themeAccent)
+                        .frame(width: 24)
+                    Text(L10n.text("Statistiques partagées", "Shared statistics"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.primary)
+                    Spacer()
+                    Text(sharedCount == 0 ? L10n.text("Aucune", "None")
+                                          : L10n.text("\(sharedCount) activée\(sharedCount > 1 ? "s" : "")", "\(sharedCount) on"))
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .background(Color.themeSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(.plain)
         }
         .padding(.top, 4)
     }
 
     private func headerButton(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(Color.themeAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .foregroundColor(.themeAccent)
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { headerLabel(icon, title) }
+            .buttonStyle(.plain)
+    }
+
+    private func headerLabel(_ icon: String, _ title: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1).minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, minHeight: 42)
+            .background(Color.themeAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .foregroundColor(.themeAccent)
     }
 
     private func counter(_ value: Int, _ label: String) -> some View {
