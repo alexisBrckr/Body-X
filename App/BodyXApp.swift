@@ -26,8 +26,14 @@ struct BodyXApp: App {
                 .environmentObject(session)
                 .environmentObject(sync)
                 .environmentObject(social)
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await sync.syncNow() } }
+                // Synchro dès l'ouverture, puis régulièrement tant que l'app est au premier plan
+                // (un échec réseau est donc réessayé tout seul).
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    while !Task.isCancelled {
+                        await sync.syncNow()
+                        try? await Task.sleep(nanoseconds: 45_000_000_000)
+                    }
                 }
                 .task { await session.start() }
                 .preferredColorScheme(theme == "light" ? .light : .dark)
