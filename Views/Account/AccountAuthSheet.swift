@@ -19,6 +19,7 @@ struct AccountAuthSheet: View {
     @State private var infoMessage: String?
     @State private var appleNonce = ""
     @FocusState private var focusedField: Field?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -36,95 +37,171 @@ struct AccountAuthSheet: View {
     }
 
     private var authForm: some View {
-        NavigationStack {
-            List {
-                Section {
-                    TextField(L10n.text("E-mail", "Email"), text: $email)
-                        .textContentType(.emailAddress)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($focusedField, equals: .email)
+        ZStack(alignment: .topTrailing) {
+            Color.themeBlack.ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 22) {
+                    hero
                     if mode != .forgotPassword {
-                        SecureField(L10n.text("Mot de passe", "Password"), text: $password)
-                            .textContentType(mode == .signUp ? .newPassword : .password)
-                            .focused($focusedField, equals: .password)
-                    }
-                } footer: {
-                    if mode == .signUp {
-                        Text(L10n.text("8 caractères minimum.", "At least 8 characters."))
-                    }
-                }
+                        VStack(spacing: 12) {
+                            SignInWithAppleButton(.continue) { request in
+                                appleNonce = AppleNonce.random()
+                                request.requestedScopes = [.email]
+                                request.nonce = AppleNonce.sha256(appleNonce)
+                            } onCompletion: { result in
+                                Task { await handleApple(result) }
+                            }
+                            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                            .frame(height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .disabled(isWorking)
 
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundColor(.red).font(.footnote) }
-                }
-                if let infoMessage {
-                    Section { Text(infoMessage).font(.footnote) }
-                }
+                            Button {
+                                Task { await signInWithGoogle() }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Text("G").font(.system(size: 21, weight: .bold, design: .rounded))
+                                        .foregroundStyle(LinearGradient(colors: [.blue, .red, .yellow, .green],
+                                                                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    Text(L10n.text("Continuer avec Google", "Continue with Google"))
+                                        .font(.system(size: 17, weight: .semibold))
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                                .foregroundColor(.black)
+                                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(Color.black.opacity(0.12), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isWorking)
+                        }
+                        orDivider
+                    }
 
-                Section {
+                    VStack(spacing: 12) {
+                        field {
+                            TextField(L10n.text("E-mail", "Email"), text: $email)
+                                .textContentType(.emailAddress)
+                                .keyboardType(.emailAddress)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .focused($focusedField, equals: .email)
+                        }
+                        if mode != .forgotPassword {
+                            field {
+                                SecureField(L10n.text("Mot de passe", "Password"), text: $password)
+                                    .textContentType(mode == .signUp ? .newPassword : .password)
+                                    .focused($focusedField, equals: .password)
+                            }
+                        }
+                        if mode == .signUp {
+                            Text(L10n.text("8 caractères minimum.", "At least 8 characters."))
+                                .font(.footnote).foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    if let errorMessage { notice(errorMessage, color: .red, icon: "exclamationmark.circle.fill") }
+                    if let infoMessage { notice(infoMessage, color: .themeAccent, icon: "envelope.badge.fill") }
+
                     Button {
                         Task { await submit() }
                     } label: {
-                        HStack {
-                            Spacer()
-                            if isWorking { ProgressView() } else { Text(primaryTitle).font(.headline) }
-                            Spacer()
+                        Group {
+                            if isWorking { ProgressView().tint(.white) } else { Text(primaryTitle).font(.headline) }
                         }
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .foregroundColor(.white)
+                        .background(LinearGradient(colors: [.themeAccent, .themePink],
+                                                   startPoint: .leading, endPoint: .trailing),
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .opacity(canSubmit ? 1 : 0.45)
                     }
+                    .buttonStyle(.plain)
                     .disabled(!canSubmit)
-                }
 
-                if mode != .forgotPassword {
-                    Section {
-                        SignInWithAppleButton(.continue) { request in
-                            appleNonce = AppleNonce.random()
-                            request.requestedScopes = [.email]
-                            request.nonce = AppleNonce.sha256(appleNonce)
-                        } onCompletion: { result in
-                            Task { await handleApple(result) }
+                    VStack(spacing: 10) {
+                        switch mode {
+                        case .signIn:
+                            Button(L10n.text("Mot de passe oublié ?", "Forgot password?")) { switchMode(.forgotPassword) }
+                            Button(L10n.text("Pas de compte ? Créer un compte", "No account? Create one")) { switchMode(.signUp) }
+                        case .signUp, .forgotPassword:
+                            Button(L10n.text("J'ai déjà un compte", "I already have an account")) { switchMode(.signIn) }
                         }
-                        .signInWithAppleButtonStyle(.black)
-                        .frame(height: 46)
-                        .disabled(isWorking)
-
-                        Button {
-                            Task { await signInWithGoogle() }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "globe")
-                                Text(L10n.text("Continuer avec Google", "Continue with Google"))
-                                    .font(.system(size: 19, weight: .medium))
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 46)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundColor(.black)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black.opacity(0.35), lineWidth: 1))
-                        .disabled(isWorking)
                     }
-                    .listRowBackground(Color.clear)
+                    .font(.subheadline.weight(.medium))
                 }
+                .padding(.horizontal, 24)
+                .padding(.top, 36)
+                .padding(.bottom, 32)
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
 
-                Section {
-                    switch mode {
-                    case .signIn:
-                        Button(L10n.text("Créer un compte", "Create an account")) { switchMode(.signUp) }
-                        Button(L10n.text("Mot de passe oublié ?", "Forgot password?")) { switchMode(.forgotPassword) }
-                    case .signUp, .forgotPassword:
-                        Button(L10n.text("J'ai déjà un compte", "I already have an account")) { switchMode(.signIn) }
-                    }
-                }
+            Button { dismiss() } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 28))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundColor(.secondary)
+                    .padding(16)
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.text("Fermer", "Close")) { dismiss() }
-                }
-            }
+            .accessibilityLabel(L10n.text("Fermer", "Close"))
+        }
+    }
+
+    private var hero: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 76, height: 76)
+                .background(LinearGradient(colors: [.themeAccent, .themePink],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .themeAccent.opacity(0.35), radius: 18, y: 8)
+            Text(title).font(.system(size: 30, weight: .bold, design: .rounded))
+            Text(subtitle)
+                .font(.subheadline).foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.bottom, 4)
+    }
+
+    private var orDivider: some View {
+        HStack(spacing: 12) {
+            Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 1)
+            Text(L10n.text("ou", "or")).font(.footnote).foregroundColor(.secondary)
+            Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 1)
+        }
+    }
+
+    private func field<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            .background(Color.themeSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.secondary.opacity(0.18), lineWidth: 1))
+    }
+
+    private func notice(_ text: String, color: Color, icon: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).foregroundColor(color)
+            Text(text).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var subtitle: String {
+        switch mode {
+        case .signIn: return L10n.text("Retrouve ton journal sur tous tes appareils, chiffré de bout en bout.",
+                                       "Find your journal on all your devices, end-to-end encrypted.")
+        case .signUp: return L10n.text("Crée ton compte pour synchroniser et retrouver tes amis.",
+                                       "Create your account to sync and find your friends.")
+        case .forgotPassword: return L10n.text("Entre ton e-mail, on t'envoie un lien pour choisir un nouveau mot de passe.",
+                                               "Enter your email and we'll send you a link to choose a new password.")
         }
     }
 
