@@ -88,6 +88,7 @@ nonisolated struct SharingPreferences: Equatable, Codable, Sendable {
 nonisolated enum SocialError: Error, Equatable {
     case usernameInvalid
     case usernameTaken
+    case tooManyRequests
     case network
     case other
 }

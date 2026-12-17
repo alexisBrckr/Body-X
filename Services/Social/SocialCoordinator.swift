@@ -242,6 +242,8 @@ final class SocialCoordinator: ObservableObject {
         } catch SocialError.usernameInvalid {
             errorMessage = L10n.text("Pseudo invalide : 3 à 20 caractères, lettres, chiffres ou _.",
                                      "Invalid username: 3–20 characters, letters, digits or _.")
+        } catch SocialError.tooManyRequests {
+            errorMessage = L10n.text("Trop de demandes envoyées. Réessaie plus tard.", "Too many requests. Try again later.")
         } catch SyncError.conflict {
             // Demande déjà envoyée : rien à signaler.
         } catch SyncError.unauthorized {

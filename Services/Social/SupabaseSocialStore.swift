@@ -66,9 +66,14 @@ nonisolated struct SupabaseSocialStore: SocialStore {
     }
 
     func follow(me: UUID, target: UUID) async throws {
-        _ = try await rest.request("POST", "/rest/v1/follows",
-                                   body: [["follower_id": me.uuidString.lowercased(),
-                                           "followee_id": target.uuidString.lowercased()]])
+        do {
+            _ = try await rest.request("POST", "/rest/v1/follows",
+                                       body: [["follower_id": me.uuidString.lowercased(),
+                                               "followee_id": target.uuidString.lowercased()]])
+        } catch SyncError.server {
+            // Le serveur refuse au-delà de 50 demandes en attente ou de 20 par heure.
+            throw SocialError.tooManyRequests
+        }
     }
 
     func accept(me: UUID, follower: UUID) async throws {
