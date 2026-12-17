@@ -378,6 +378,27 @@ class EncounterViewModel: ObservableObject {
         }
     }
 
+    /// Ajoute plusieurs rencontres d'un coup (import d'une note) : une seule sauvegarde, une personne par prénom.
+    func addBatch(_ list: [Encounter]) {
+        guard !list.isEmpty else { return }
+        performMutation {
+            var personByName: [String: UUID] = [:]
+            for e in list {
+                var encounter = e
+                let key = e.firstName.lowercased()
+                let personID = encounter.personId ?? personByName[key] ?? UUID()
+                personByName[key] = personID
+                encounter.personId = personID
+                if let person = person(withID: personID) {
+                    encounter = person.applyingIdentity(to: encounter)
+                } else {
+                    persons.append(Person(encounter: encounter, id: personID))
+                }
+                encounters.insert(encounter, at: 0)
+            }
+        }
+    }
+
     func update(_ e: Encounter) {
         guard rateLimiter.allows("encounter.update", interval: 0.4) else { return }
         performMutation {

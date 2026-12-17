@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5859E9DC038CABFA28B58321 /* NoteImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98EE9A3524EE3A329D09A46F /* NoteImportView.swift */; };
+		20D905174DA49E26CB0917DC /* NoteAIExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5F2CEECD6C406C6C23BC1E /* NoteAIExtractor.swift */; };
+		CD94D75600DAF5E2BF8DCBEF /* NoteParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0316EBB88DCD626EE8D64FB /* NoteParser.swift */; };
 		D1AF0EA63FA74161B2DC5210 /* AvatarCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9380A09343FF4926B27A2928 /* AvatarCodec.swift */; };
 		8862688CD36C401895D0115A /* ProfilePhotoControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */; };
 		D22F32A8307BE8BB005A0FD3 /* DataMigrationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22F32A7307BE8BB005A0FD3 /* DataMigrationManager.swift */; };
@@ -76,6 +79,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		98EE9A3524EE3A329D09A46F /* NoteImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteImportView.swift; sourceTree = "<group>"; };
+		4D5F2CEECD6C406C6C23BC1E /* NoteAIExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteAIExtractor.swift; sourceTree = "<group>"; };
+		F0316EBB88DCD626EE8D64FB /* NoteParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteParser.swift; sourceTree = "<group>"; };
 		9380A09343FF4926B27A2928 /* AvatarCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarCodec.swift; sourceTree = "<group>"; };
 		4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePhotoControl.swift; sourceTree = "<group>"; };
 		D2052684308E6901005AA618 /* Body XUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Body XUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -277,6 +283,9 @@
 				D2770892306C08D800371A4A /* ProfileView+Backup.swift */,
 				D2770894306C092E00371A4A /* ProfileView+BackupImport.swift */,
 				D2770896306C092E00371A4A /* ProfileView+BackupExport.swift */,
+				98EE9A3524EE3A329D09A46F /* NoteImportView.swift */,
+				4D5F2CEECD6C406C6C23BC1E /* NoteAIExtractor.swift */,
+				F0316EBB88DCD626EE8D64FB /* NoteParser.swift */,
 			);
 			path = Profile;
 			sourceTree = "<group>";
@@ -543,6 +552,9 @@
 				D2FDD6BE2FCE00A900873C09 /* MapView.swift in Sources */,
 				D2FDD6C12FCE00A900873C09 /* ProfileView.swift in Sources */,
 				D277088D306C086000371A4A /* ProfileSupport.swift in Sources */,
+				5859E9DC038CABFA28B58321 /* NoteImportView.swift in Sources */,
+				20D905174DA49E26CB0917DC /* NoteAIExtractor.swift in Sources */,
+				CD94D75600DAF5E2BF8DCBEF /* NoteParser.swift in Sources */,
 				D2FDD6C22FCE00A900873C09 /* InputSanitizer.swift in Sources */,
 				D2770895306C092E00371A4A /* ProfileView+BackupImport.swift in Sources */,
 				D2770891306C088400371A4A /* AddEncounterSupport.swift in Sources */,

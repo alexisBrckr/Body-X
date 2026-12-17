@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 struct ProfileView: View {
     @AppStorage(RatingCriterion.storageKey) private var ratingCriteriaRaw: String = ""
+    @State private var showNoteImport = false
     @EnvironmentObject var vm: EncounterViewModel
     @EnvironmentObject private var session: SessionCoordinator
     @EnvironmentObject private var sync: SyncCoordinator
@@ -203,6 +204,7 @@ struct ProfileView: View {
                 refreshAuthenticationMethods()
             }
         }
+            .sheet(isPresented: $showNoteImport) { NoteImportView() }
             .sheet(isPresented: $showPasscodeSetup) {
                 passcodeSetupSheet
             }
@@ -461,6 +463,14 @@ struct ProfileView: View {
                 .foregroundColor(.themeAccent)
             } footer: {
                 Text(L10n.text("Revient à l'état avant la dernière modification.", "Goes back to before the last change."))
+            }
+            Section {
+                Button {
+                    showNoteImport = true
+                } label: {
+                    Label(L10n.text("Importer depuis une note", "Import from a note"), systemImage: "note.text")
+                }
+                .foregroundColor(.themeAccent)
             }
                 Section {
                     Button {
