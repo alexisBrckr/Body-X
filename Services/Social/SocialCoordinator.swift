@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UserNotifications
 
 /// Abonnés / abonnements et partage de statistiques agrégées. Le journal n'est jamais envoyé ici.
 @MainActor
@@ -75,6 +76,7 @@ final class SocialCoordinator: ObservableObject {
                 let rel = try await store.relations(userID: me)
                 self.following = rel.following
                 self.followers = rel.followers
+                self.notifyAboutChanges(rel.followers, rel.following)
                 let accepted = rel.following.filter { $0.status == .accepted }.map(\.profile.userID)
                 self.friendStats = try await store.stats(of: accepted)
             }
@@ -83,6 +85,48 @@ final class SocialCoordinator: ObservableObject {
         if !isLoaded { loadFailed = true }
         await reconcileAvatar()
         await publishStats()
+    }
+
+    // MARK: Notifications (locales)
+
+    /// Demande l'autorisation une seule fois ; refusée, les demandes restent visibles dans l'onglet Amis (pastille + « Demandes »).
+    func requestNotificationAuthorizationIfNeeded() async {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = ForegroundNotificationDelegate.shared
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .notDetermined else { return }
+        _ = try? await center.requestAuthorization(options: [.alert, .badge, .sound])
+    }
+
+    /// Alerte sur une nouvelle demande reçue ou une demande acceptée. Texte neutre : jamais de pseudo sur l'écran verrouillé.
+    private func notifyAboutChanges(_ followers: [FollowRelation], _ following: [FollowRelation]) {
+        let pendingIDs = Set(followers.filter { $0.status == .pending }.map { $0.profile.userID.uuidString })
+        let acceptedIDs = Set(following.filter { $0.status == .accepted }.map { $0.profile.userID.uuidString })
+        let knownPending = defaults.stringArray(forKey: "social.knownPending")
+        let knownAccepted = defaults.stringArray(forKey: "social.knownAccepted")
+        defaults.set(Array(pendingIDs), forKey: "social.knownPending")
+        defaults.set(Array(acceptedIDs), forKey: "social.knownAccepted")
+
+        UNUserNotificationCenter.current().setBadgeCount(pendingIDs.count)
+
+        // Premier passage : on enregistre l'état actuel sans notifier l'existant.
+        if let knownPending, !pendingIDs.subtracting(knownPending).isEmpty {
+            post(id: "follow-request", title: "Body X",
+                 body: L10n.text("Nouvelle demande d'abonnement", "New follow request"))
+        }
+        if let knownAccepted, !acceptedIDs.subtracting(knownAccepted).isEmpty {
+            post(id: "follow-accepted", title: "Body X",
+                 body: L10n.text("Ta demande a été acceptée", "Your request was accepted"))
+        }
+    }
+
+    private func post(id: String, title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: "\(id)-\(UUID().uuidString)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
     }
 
     func createProfile(username: String, displayName: String) async {
@@ -262,4 +306,13 @@ extension SocialCoordinator {
             return SupabaseSocialStore(rest: SupabaseREST(config: config, accessToken: { try await session.accessToken() }))
         }
     }
+}
+
+
+/// Affiche les alertes même quand l'app est ouverte.
+final class ForegroundNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = ForegroundNotificationDelegate()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions { [.banner, .sound, .badge] }
 }

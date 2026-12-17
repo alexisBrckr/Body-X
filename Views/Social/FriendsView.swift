@@ -203,6 +203,7 @@ private struct FriendsHome: View {
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: searchText) { _, value in Task { await social.search(value) } }
         .refreshable { await social.refresh() }
+        .task { await social.requestNotificationAuthorizationIfNeeded() }
         .onAppear { if !requests.isEmpty { segment = .requests } }
         .task {
             // Pas de notification push : on revérifie les demandes toutes les minutes tant que l'écran est ouvert.
