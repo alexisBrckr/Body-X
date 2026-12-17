@@ -138,8 +138,37 @@ struct DataMigrationManagerTests {
             _ = try makeManager(storage: storage).load()
             Issue.record("A missing key must stop loading")
         } catch {
+            #expect(error as? DataMigrationError == .missingEncryptionKey)
+            #expect(storage.saveCount == 0)
+            #expect(storage.encryptedData == Data([0x01]))
+        }
+    }
+
+    @Test("Journal loading exposes a dedicated missing-key state")
+    func missingKeyLoadingState() {
+        let source = Data([0x04, 0x05])
+        let storage = MemorySecureStorage(encryptedData: source)
+        storage.loadError = .missingKeyForExistingData
+        let journal = EncounterViewModel(migrationManager: makeManager(storage: storage))
+
+        #expect(journal.loadingState == .missingEncryptionKey)
+        #expect(storage.saveCount == 0)
+        #expect(storage.encryptedData == source)
+    }
+
+    @Test("A damaged encrypted file remains distinct from a missing key")
+    func damagedEncryptedFile() {
+        let source = Data([0x02, 0x03])
+        let storage = MemorySecureStorage(encryptedData: source)
+        storage.loadError = .decryptionFailed
+
+        do {
+            _ = try makeManager(storage: storage).load()
+            Issue.record("A damaged encrypted file must stop loading")
+        } catch {
             #expect(error as? DataMigrationError == .decryption)
             #expect(storage.saveCount == 0)
+            #expect(storage.encryptedData == source)
         }
     }
 

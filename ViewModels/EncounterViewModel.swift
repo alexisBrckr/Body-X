@@ -502,6 +502,12 @@ class EncounterViewModel: ObservableObject {
         do {
             let result = try migrationManager.load()
             apply(result)
+        } catch DataMigrationError.missingEncryptionKey {
+            loadingState = .missingEncryptionKey
+            storageErrorMessage = L10n.text(
+                "Le fichier chiffré est présent, mais sa clé locale est absente sur cet appareil. Aucun fichier n’a été modifié.",
+                "The encrypted file is present, but its local key is missing on this device. No file was modified."
+            )
         } catch DataMigrationError.decryption {
             loadingState = .decryptionError
             storageErrorMessage = L10n.text(

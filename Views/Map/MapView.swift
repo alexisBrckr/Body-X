@@ -213,6 +213,11 @@ struct EncounterMapView: View {
                                 selectedPinID = pin.id
                             }
                         }
+                        .accessibilityLabel(L10n.text(
+                            "Rencontre avec \(pin.latestEncounter.firstName), \(L10n.encounterCount(pin.encounters.count))",
+                            "Encounter with \(pin.latestEncounter.firstName), \(L10n.encounterCount(pin.encounters.count))"
+                        ))
+                        .accessibilityAddTraits(.isButton)
                 }
             }
         }
