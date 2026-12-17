@@ -94,7 +94,8 @@ extension ProfileView {
             return false
         }
 
-        return text.contains("# Sauvegarde Body X") || text.contains("# Body X Backup")
+        return text.contains("# Sauvegarde Body X") || text.contains("# Body X Backup") ||
+            text.contains("BODY X · Mon journal") || text.contains("BODY X · My journal")
     }
 
     func backupImportErrorMessage(from error: Error) -> String {
@@ -131,7 +132,7 @@ extension ProfileView {
     private func parseReadableProfile(from lines: [String]) -> BodyXTransferProfile? {
         guard let section = readableSection(
             in: lines,
-            startingWith: ["## Mon profil", "## My profile"]
+            startingWith: ["## Mon profil", "## My profile", "👤 MON PROFIL", "👤 MY PROFILE"]
         ) else {
             return nil
         }
@@ -179,7 +180,7 @@ extension ProfileView {
             index += 1
             while index < lines.count {
                 let nextLine = trimmedBackupLine(lines[index])
-                if isReadableEncounterHeading(nextLine) || nextLine.hasPrefix("## ") {
+                if isReadableEncounterHeading(nextLine) || isReadablePersonHeading(nextLine) || nextLine.hasPrefix("## ") || nextLine.hasPrefix("━") {
                     break
                 }
                 block.append(lines[index])
@@ -225,6 +226,7 @@ extension ProfileView {
         )
         encounter.type = types.first
         encounter.types = types
+        encounter.criteria = readableCriteria(from: readableFieldValue(["Notes", "Ratings"], in: lines))
         encounter.tags = readableList(from: readableFieldValue(["Tags"], in: lines))
         encounter.greenFlags = readableList(from: readableFieldValue(["Green flags"], in: lines))
         encounter.redFlags = readableList(from: readableFieldValue(["Red flags"], in: lines))
@@ -245,7 +247,7 @@ extension ProfileView {
         var index = startIndex + 1
         while index < lines.count {
             let line = trimmedBackupLine(lines[index])
-            if line.hasPrefix("## ") {
+            if line.hasPrefix("## ") || line.hasPrefix("━") {
                 break
             }
             section.append(lines[index])
@@ -287,7 +289,7 @@ extension ProfileView {
         var index = startIndex + 1
         while index < lines.count {
             let line = trimmedBackupLine(lines[index])
-            guard line.hasPrefix(">") else {
+            guard line.hasPrefix(">") || line.hasPrefix("│") else {
                 if line.isEmpty {
                     index += 1
                     continue
@@ -434,6 +436,22 @@ extension ProfileView {
         return 0
     }
 
+    /// « ⭐️ Globale 8/10 · 😍 Beauté 7/10 » → notes par critère.
+    private func readableCriteria(from value: String?) -> [String: Double]? {
+        guard let value else { return nil }
+        var result: [String: Double] = [:]
+        for part in value.components(separatedBy: " · ") {
+            guard let slash = part.range(of: "/10") else { continue }
+            let beforeSlash = part[..<slash.lowerBound]
+            guard let last = beforeSlash.split(separator: " ").last,
+                  let number = Double(last.replacingOccurrences(of: ",", with: ".")), (0...10).contains(number) else { continue }
+            if let criterion = RatingCriterion.allCases.first(where: { part.contains($0.title) }) {
+                result[criterion.rawValue] = number
+            }
+        }
+        return result.isEmpty ? nil : result
+    }
+
     private func readableWouldMeetAgain(from summary: String) -> Bool {
         summary.localizedCaseInsensitiveContains("À revoir") ||
             summary.localizedCaseInsensitiveContains("A revoir") ||
@@ -456,13 +474,18 @@ extension ProfileView {
     }
 
     private func isReadablePersonHeading(_ line: String) -> Bool {
+        if line.hasPrefix("💫 ") {
+            let title = line.dropFirst(2).trimmingCharacters(in: .whitespacesAndNewlines)
+            return title.first?.isNumber == true && title.contains(".")
+        }
         guard line.hasPrefix("## ") else { return false }
         let title = line.dropFirst(3).trimmingCharacters(in: .whitespacesAndNewlines)
         return title.first?.isNumber == true && title.contains(".")
     }
 
     private func isReadableEncounterHeading(_ line: String) -> Bool {
-        line.hasPrefix("### Rencontre ") || line.hasPrefix("### Encounter ")
+        line.hasPrefix("### Rencontre ") || line.hasPrefix("### Encounter ") ||
+            line.hasPrefix("▸ Rencontre ") || line.hasPrefix("▸ Encounter ")
     }
 
     private func trimmedBackupLine(_ line: String) -> String {
