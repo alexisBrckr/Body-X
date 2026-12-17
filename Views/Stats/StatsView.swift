@@ -132,27 +132,27 @@ struct StatsView: View {
                 }
                 // MARK: - Insights
                 Section(header: Text(L10n.text("En un coup d'œil", "At a glance"))) {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        KPICard(icon: "clock.fill", color: .themeAccent,
-                                value: insights.daysSinceLast.map { $0 == 0 ? L10n.text("Aujourd'hui", "Today") : "\($0) j" } ?? "—",
-                                label: L10n.text("Dernière rencontre", "Last encounter"))
-                        KPICard(icon: "chart.line.uptrend.xyaxis", color: .blue,
-                                value: insights.perMonth.map { String(format: "%.1f", $0) } ?? "—",
-                                label: L10n.text("Moyenne par mois", "Average per month"))
-                        KPICard(icon: "trophy.fill", color: .orange,
-                                value: insights.bestMonth.map { "\($0.count)" } ?? "—",
-                                label: L10n.text("Meilleur mois", "Best month"),
-                                detail: insights.bestMonth.map { monthName($0.date) })
-                        KPICard(icon: "pause.circle.fill", color: .gray,
-                                value: insights.longestGapDays.map { "\($0) j" } ?? "—",
-                                label: L10n.text("Plus longue pause", "Longest break"))
-                        KPICard(icon: "arrow.triangle.2.circlepath", color: .green,
-                                value: "\(insights.repeatPeople)",
-                                label: L10n.text("Personnes revues", "Seen again"),
-                                detail: L10n.text("2 rencontres ou plus", "2+ encounters"))
-                        KPICard(icon: "hand.thumbsup.fill", color: .themePink,
-                                value: insights.meetAgainPercent.map { "\($0) %" } ?? "—",
-                                label: L10n.text("Envie de revoir", "Would meet again"))
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        InsightTile(icon: "clock.fill", color: .themeAccent,
+                                    value: insights.daysSinceLast.map { $0 == 0 ? L10n.text("Aujourd'hui", "Today") : "\($0) j" } ?? "—",
+                                    label: L10n.text("Dernière rencontre", "Last encounter"))
+                        InsightTile(icon: "calendar", color: .blue,
+                                    value: "\(insights.thisMonthCount)",
+                                    label: L10n.text("Ce mois-ci", "This month"))
+                        InsightTile(icon: "chart.line.uptrend.xyaxis", color: .green,
+                                    value: insights.perMonth.map { String(format: "%.1f", $0) } ?? "—",
+                                    label: L10n.text("Moyenne par mois", "Average per month"))
+                        InsightTile(icon: "trophy.fill", color: .orange,
+                                    value: insights.bestMonth.map { "\($0.count)" } ?? "—",
+                                    label: L10n.text("Meilleur mois", "Best month"),
+                                    detail: insights.bestMonth.map { monthName($0.date) } ?? " ")
+                        InsightTile(icon: "pause.circle.fill", color: .gray,
+                                    value: insights.longestGapDays.map { "\($0) j" } ?? "—",
+                                    label: L10n.text("Plus longue pause", "Longest break"))
+                        InsightTile(icon: "arrow.triangle.2.circlepath", color: .themePink,
+                                    value: "\(insights.repeatPeople)",
+                                    label: L10n.text("Personnes revues", "Seen again"),
+                                    detail: L10n.text("2 rencontres ou plus", "2+ encounters"))
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowBackground(Color.clear)

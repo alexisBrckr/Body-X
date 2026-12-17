@@ -162,14 +162,13 @@ struct MonthlyEvolutionChartView: View {
 
             HStack(spacing: 10) {
                 ForEach(visibleTypes, id: \.self) { type in
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(statsColor(for: type))
-                            .frame(width: 8, height: 8)
-                        Text("\(type.emoji) \(shortTitle(for: type))")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
+                    Text("\(type.emoji) \(shortTitle(for: type))")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(statsColor(for: type))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(statsColor(for: type).opacity(0.14))
+                        .clipShape(Capsule())
                 }
             }
         }
@@ -221,19 +220,15 @@ struct MonthlyTypeChip: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
             Text("\(count)")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundColor(color)
         }
-        .foregroundColor(.secondary)
-        .padding(.horizontal, 8)
+        .foregroundColor(color)
+        .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color(.systemGray6))
+        .background(color.opacity(0.14))
         .clipShape(Capsule())
     }
 }
@@ -554,10 +549,8 @@ struct StatsInsights {
         return counts
     }
 
-    var meetAgainPercent: Int? {
-        guard !encounters.isEmpty else { return nil }
-        let yes = encounters.filter(\.wouldMeetAgain).count
-        return Int((Double(yes) / Double(encounters.count) * 100).rounded())
+    var thisMonthCount: Int {
+        encounters.filter { calendar.isDate($0.date, equalTo: Date(), toGranularity: .month) }.count
     }
 
     /// Personnes revues : au moins deux rencontres avec la même personne.
@@ -572,10 +565,7 @@ struct StatsInsights {
     }
 
     var topCities: [(city: String, count: Int)] {
-        let cities = encounters.map { $0.city.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let grouped = Dictionary(grouping: cities, by: { $0 }).mapValues(\.count)
-        return grouped.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
-            .prefix(3).map { ($0.key, $0.value) }
+        CityNormalizer.top(encounters.map(\.city), limit: 3)
     }
 }
 
@@ -615,5 +605,46 @@ struct WeekdayBarsView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+    }
+}
+
+
+// MARK: - Insight tile (centré, hauteur fixe)
+struct InsightTile: View {
+    let icon: String
+    let color: Color
+    let value: String
+    let label: String
+    var detail: String = " "
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(color)
+            Text(value)
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            Text(detail)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(.secondary.opacity(0.85))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, minHeight: 118)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 12)
+        .background(Color.themeSurface)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.themeSilver.opacity(0.25), lineWidth: 1)
+        )
+        .cornerRadius(16)
     }
 }

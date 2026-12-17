@@ -159,11 +159,7 @@ class EncounterViewModel: ObservableObject {
     var averageRatingString: String { averageRating > 0 ? RatingScale.formattedAverage(averageRating) : "—" }
     var ratedCount: Int { normalizedRatings(in: encounters).count }
     var topCity: String {
-        let cities = encounters
-            .map { $0.city.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        let freq = Dictionary(grouping: cities) { $0 }.mapValues(\.count)
-        return freq.max(by: { $0.value < $1.value })?.key ?? "—"
+        CityNormalizer.top(encounters.map(\.city), limit: 1).first?.city ?? "—"
     }
     var ratingDistribution: [Double: Int] {
         var d = Dictionary(uniqueKeysWithValues: RatingScale.values.map { ($0, 0) })
@@ -230,12 +226,7 @@ class EncounterViewModel: ObservableObject {
     }
     
     func topCity(for type: EncounterType) -> String {
-        let cities = encounters
-            .filter { $0.hasType(type) }
-            .map { $0.city.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        let freq = Dictionary(grouping: cities) { $0 }.mapValues(\.count)
-        return freq.max(by: { $0.value < $1.value })?.key ?? "—"
+        CityNormalizer.top(encounters.filter { $0.hasType(type) }.map(\.city), limit: 1).first?.city ?? "—"
     }
     
     func ratingDistribution(for type: EncounterType) -> [Double: Int] {
@@ -752,5 +743,52 @@ class EncounterViewModel: ObservableObject {
             .map(\.firstName)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .max(by: { $0.count < $1.count }) ?? "Inconnu"
+    }
+}
+
+
+/// Nettoie les villes saisies : retire les pays, codes postaux et arrondissements
+/// (« Paris 12 », « Lyon 3e » deviennent « Paris », « Lyon ») pour que les statistiques regroupent les vraies villes.
+enum CityNormalizer {
+    private static let countryNames: Set<String> = {
+        var names = Set<String>()
+        for code in Locale.Region.isoRegions.map(\.identifier) {
+            for id in ["fr", "en"] {
+                if let name = Locale(identifier: id).localizedString(forRegionCode: code) {
+                    names.insert(fold(name))
+                }
+            }
+        }
+        return names.union(["usa", "uk", "royaume uni", "etats unis"])
+    }()
+
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// La ville nettoyée, ou nil si la valeur n'est pas une ville (vide, pays...).
+    static func normalize(_ raw: String) -> String? {
+        var city = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !city.isEmpty else { return nil }
+        city = city.replacingOccurrences(of: #"\b\d{5}\b"#, with: "", options: .regularExpression)
+        city = city.replacingOccurrences(of: #"(?i)\s*\b\d{1,2}\s*(er|re|e|eme|ème|th|st|nd|rd)?\s*(arrondissement|arr\.?)?\s*$"#, with: "", options: .regularExpression)
+        city = city.replacingOccurrences(of: #"(?i)\s*\barrondissement\b.*$"#, with: "", options: .regularExpression)
+        city = city.trimmingCharacters(in: CharacterSet(charactersIn: " ,-–"))
+        guard !city.isEmpty, !countryNames.contains(fold(city)) else { return nil }
+        return city
+    }
+
+    /// Villes les plus fréquentes, regroupées sans tenir compte de la casse ni des accents.
+    static func top(_ rawCities: [String], limit: Int) -> [(city: String, count: Int)] {
+        var counts: [String: (name: String, count: Int)] = [:]
+        for raw in rawCities {
+            guard let city = normalize(raw) else { continue }
+            let key = fold(city)
+            counts[key, default: (city, 0)].count += 1
+        }
+        return counts.values
+            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
+            .prefix(limit).map { ($0.name, $0.count) }
     }
 }
