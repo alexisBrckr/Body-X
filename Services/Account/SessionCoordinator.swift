@@ -14,13 +14,17 @@ final class SessionCoordinator: ObservableObject {
     /// À utiliser comme `.id(generation)` pour recréer les ViewModels liés au compte.
     @Published private(set) var generation: Int = 0
 
+    /// `false` quand la configuration Supabase est absente : aucune option de compte n'est affichée.
+    let isAvailable: Bool
+
     private let provider: AuthProvider
     private let linkStore: AccountLinkStore
     private var observation: Task<Void, Never>?
 
-    init(provider: AuthProvider, linkStore: AccountLinkStore) {
+    init(provider: AuthProvider, linkStore: AccountLinkStore, isAvailable: Bool = true) {
         self.provider = provider
         self.linkStore = linkStore
+        self.isAvailable = isAvailable
     }
 
     /// Au lancement : lecture locale de la session, puis écoute des changements serveur.
@@ -129,4 +133,30 @@ final class SessionCoordinator: ObservableObject {
         state = newState
         generation += 1
     }
+}
+
+// MARK: - Création par défaut
+
+extension SessionCoordinator {
+    /// Coordinateur de l'app. Sans configuration Supabase valide, les comptes sont
+    /// indisponibles (`isAvailable == false`) et Body X reste 100 % local.
+    static func makeDefault() -> SessionCoordinator {
+        let linkStore = KeychainAccountLinkStore()
+        if let config = SupabaseConfig() {
+            return SessionCoordinator(provider: SupabaseAuthProvider(config: config),
+                                      linkStore: linkStore, isAvailable: true)
+        }
+        return SessionCoordinator(provider: UnavailableAuthProvider(),
+                                  linkStore: linkStore, isAvailable: false)
+    }
+}
+
+nonisolated struct UnavailableAuthProvider: AuthProvider {
+    func restoredAccount() async -> AccountInfo? { nil }
+    func signIn(email: String, password: String) async throws -> AccountInfo { throw AccountError.unknown }
+    func createAccount(email: String, password: String) async throws -> AccountInfo { throw AccountError.unknown }
+    func signInWithApple(idToken: String, nonce: String) async throws -> AccountInfo { throw AccountError.unknown }
+    func sendPasswordReset(email: String) async throws { throw AccountError.unknown }
+    func signOut() async throws {}
+    func accountChanges() -> AsyncStream<AccountInfo?> { AsyncStream { _ in } }
 }

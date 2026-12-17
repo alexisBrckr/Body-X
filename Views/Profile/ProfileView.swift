@@ -217,6 +217,8 @@ struct ProfileView: View {
                         .frame(minHeight: 90)
                 }
 
+                AccountSectionView()
+
                 Section(L10n.text("Paramètres", "Settings")) {
                     Picker(L10n.text("Langue", "Language"), selection: languageBinding) {
                         ForEach(AppLanguage.allCases) { language in

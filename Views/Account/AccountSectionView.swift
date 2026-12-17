@@ -1,0 +1,144 @@
+import SwiftUI
+
+/// Section « Compte » des Réglages. Le compte est optionnel : sans lui, tout fonctionne en local.
+struct AccountSectionView: View {
+    @EnvironmentObject private var session: SessionCoordinator
+    @State private var showAuthSheet = false
+    @State private var showSignOutConfirmation = false
+    @State private var signOutError = false
+
+    var body: some View {
+        if session.isAvailable {
+            Group {
+                switch session.state {
+                case .unknown:
+                    EmptyView()
+                case .signedOut:
+                    signedOutSection
+                case .pendingLink(let account), .signedIn(let account):
+                    signedInSection(account)
+                }
+            }
+        }
+    }
+
+    private var signedOutSection: some View {
+        Section {
+            Button {
+                showAuthSheet = true
+            } label: {
+                Label(L10n.text("Se connecter ou créer un compte", "Sign in or create an account"),
+                      systemImage: "person.crop.circle")
+            }
+            .sheet(isPresented: $showAuthSheet) { AccountAuthSheet() }
+        } header: {
+            Text(L10n.text("Compte (optionnel)", "Account (optional)"))
+        } footer: {
+            Text(L10n.text(
+                "Body X fonctionne sans compte. Tes rencontres restent chiffrées sur cet appareil et ne sont jamais envoyées au compte.",
+                "Body X works without an account. Your encounters stay encrypted on this device and are never sent to the account."))
+        }
+    }
+
+    private func signedInSection(_ account: AccountInfo) -> some View {
+        let isPending: Bool = { if case .pendingLink = session.state { return true } else { return false } }()
+        return Section {
+            HStack(spacing: 12) {
+                Image(systemName: account.providers.contains("apple") ? "apple.logo" : "envelope.fill")
+                    .foregroundColor(.themeAccent)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(account.email ?? L10n.text("Compte Apple", "Apple account"))
+                        .lineLimit(1)
+                    if !account.isEmailVerified {
+                        Text(L10n.text("E-mail non confirmé", "Email not confirmed"))
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .sheet(isPresented: $showAuthSheet) { AccountAuthSheet() }
+            if isPending {
+                Button {
+                    showAuthSheet = true
+                } label: {
+                    Label(L10n.text("Rattacher ce journal au compte", "Link this journal to the account"),
+                          systemImage: "link")
+                }
+            }
+            Button(role: .destructive) {
+                showSignOutConfirmation = true
+            } label: {
+                Text(L10n.text("Se déconnecter", "Sign out"))
+            }
+        } header: {
+            Text(L10n.text("Compte", "Account"))
+        } footer: {
+            Text(L10n.text("Se déconnecter ne supprime pas ton journal : il reste sur cet appareil.",
+                           "Signing out does not delete your journal: it stays on this device."))
+        }
+        .confirmationDialog(L10n.text("Se déconnecter ?", "Sign out?"),
+                            isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
+            Button(L10n.text("Se déconnecter", "Sign out"), role: .destructive) {
+                Task {
+                    do { try await session.signOut() } catch { signOutError = true }
+                }
+            }
+            Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Ton journal reste sur cet appareil.", "Your journal stays on this device."))
+        }
+        .alert(L10n.text("Déconnexion impossible", "Could not sign out"), isPresented: $signOutError) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+}
+
+/// Demande de rattachement du journal de l'appareil au compte qui vient de se connecter.
+struct LinkJournalContent: View {
+    @EnvironmentObject private var session: SessionCoordinator
+    @Environment(\.dismiss) private var dismiss
+    let account: AccountInfo
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Image(systemName: "link.circle.fill")
+                    .font(.system(size: 56))
+                    .foregroundColor(.themeAccent)
+                Text(L10n.text("Rattacher ce journal à ton compte ?", "Link this journal to your account?"))
+                    .font(.title3.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                Text(L10n.text(
+                    "Le journal de cet appareil sera associé à ce compte. Il restera chiffré ici, et un autre compte ne pourra pas s'y connecter sur cet appareil.",
+                    "This device's journal will be linked to this account. It stays encrypted here, and another account will not be able to sign in on this device."))
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                Spacer()
+                Button {
+                    do { try session.confirmLink() } catch { failed = true }
+                } label: {
+                    Text(L10n.text("Rattacher", "Link"))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.themeAccent)
+
+                Button(L10n.text("Annuler", "Cancel")) {
+                    Task {
+                        await session.cancelLink()
+                        dismiss()
+                    }
+                }
+            }
+            .padding(24)
+            .alert(L10n.text("Rattachement impossible", "Could not link"), isPresented: $failed) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+}
