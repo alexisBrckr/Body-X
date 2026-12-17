@@ -19,7 +19,15 @@ struct FriendsTabView: View {
                                            "Sign in to follow your friends and share statistics."),
                         buttonTitle: L10n.text("Se connecter", "Sign in")) { showAuth = true }
                 } else if !social.isLoaded {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if social.loadFailed {
+                        FriendsEmptyState(
+                            icon: "wifi.exclamationmark",
+                            title: L10n.text("Connexion impossible", "Can't connect"),
+                            message: L10n.text("Vérifie ta connexion puis réessaie.", "Check your connection and try again."),
+                            buttonTitle: L10n.text("Réessayer", "Try again")) { Task { await social.refresh() } }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 } else if social.profile == nil {
                     CreateProfileView()
                 } else {
@@ -152,6 +160,18 @@ private struct FriendsHome: View {
 
                 searchField
 
+                if let error = social.errorMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
+                        Text(error).font(.footnote)
+                        Spacer()
+                        Button { social.dismissError() } label: { Image(systemName: "xmark").font(.footnote.weight(.semibold)) }
+                            .buttonStyle(.plain).foregroundColor(.secondary)
+                    }
+                    .padding(12)
+                    .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
                 ProfileHeader(profile: social.profile, followers: acceptedFollowers.count,
                               following: social.following.filter { $0.status == .accepted }.count,
                               sharedCount: social.sharing.enabled.count,
@@ -189,6 +209,7 @@ private struct FriendsHome: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
                 await social.refresh()
+                social.dismissError()
             }
         }
         .sheet(isPresented: $showSharing) { SharingSettingsView() }
@@ -672,6 +693,8 @@ private struct SearchResults: View {
             InlineEmpty(icon: "keyboard", text: L10n.text("Tape au moins 3 caractères.", "Type at least 3 characters."))
         } else if social.isSearching && social.results.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 36)
+        } else if social.searchFailed {
+            InlineEmpty(icon: "wifi.exclamationmark", text: L10n.text("Recherche impossible. Réessaie.", "Search failed. Try again."))
         } else if social.results.isEmpty {
             InlineEmpty(icon: "person.fill.questionmark", text: L10n.text("Aucun profil trouvé.", "No profile found."))
         }

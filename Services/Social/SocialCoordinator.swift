@@ -14,6 +14,9 @@ final class SocialCoordinator: ObservableObject {
     @Published private(set) var isSearching = false
     private var searchTask: Task<Void, Never>?
     @Published private(set) var errorMessage: String?
+    @Published private(set) var searchFailed = false
+    @Published private(set) var loadFailed = false
+    func dismissError() { errorMessage = nil }
     @Published var sharing: SharingPreferences {
         didSet { saveSharing(); Task { await publishStats() } }
     }
@@ -52,6 +55,7 @@ final class SocialCoordinator: ObservableObject {
         guard case .signedIn(let account) = state, let id = UUID(uuidString: account.uid) else {
             me = nil; store = nil; profile = nil; isLoaded = false
             following = []; followers = []; results = []; friendStats = [:]
+            loadFailed = false; errorMessage = nil
             return
         }
         guard me != id else { return }
@@ -64,6 +68,7 @@ final class SocialCoordinator: ObservableObject {
 
     func refresh() async {
         guard let store, let me else { return }
+        loadFailed = false
         await run {
             self.profile = try await store.myProfile(userID: me)
             if self.profile != nil {
@@ -75,6 +80,7 @@ final class SocialCoordinator: ObservableObject {
             }
             self.isLoaded = true
         }
+        if !isLoaded { loadFailed = true }
         await reconcileAvatar()
         await publishStats()
     }
@@ -106,14 +112,18 @@ final class SocialCoordinator: ObservableObject {
     func search(_ text: String) async {
         searchTask?.cancel()
         let query = text.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "@", with: "")
-        guard let store, query.count >= 3 else { results = []; isSearching = false; return }
+        guard let store, query.count >= 3 else { results = []; isSearching = false; searchFailed = false; return }
         isSearching = true
+        searchFailed = false
         let task = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
-            let found = (try? await store.search(prefix: query)) ?? []
+            var found: [SocialProfile] = []
+            var failed = false
+            do { found = try await store.search(prefix: query) } catch { failed = true }
             guard !Task.isCancelled else { return }
             results = found
+            searchFailed = failed
             isSearching = false
         }
         searchTask = task
@@ -128,6 +138,7 @@ final class SocialCoordinator: ObservableObject {
 
     func follow(_ target: SocialProfile) async {
         guard let store, let me else { return }
+        guard followStatus(of: target.userID) == nil, target.userID != me else { return }
         await run { try await store.follow(me: me, target: target.userID) }
         await refresh()
     }
@@ -233,6 +244,9 @@ final class SocialCoordinator: ObservableObject {
                                      "Invalid username: 3–20 characters, letters, digits or _.")
         } catch SyncError.conflict {
             // Demande déjà envoyée : rien à signaler.
+        } catch SyncError.unauthorized {
+            errorMessage = L10n.text("Action refusée. Reconnecte-toi si le problème continue.",
+                                     "Action refused. Sign in again if the problem continues.")
         } catch {
             errorMessage = L10n.text("Connexion impossible. Réessaie plus tard.", "Could not connect. Try again later.")
         }
