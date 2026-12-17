@@ -9,6 +9,7 @@ struct ProfileView: View {
     @EnvironmentObject var vm: EncounterViewModel
     @EnvironmentObject private var session: SessionCoordinator
     @EnvironmentObject private var sync: SyncCoordinator
+    @EnvironmentObject private var social: SocialCoordinator
     @State private var showRestorePrevious = false
 
     @AppStorage("profile.firstName") var firstName: String = ""
@@ -161,7 +162,7 @@ struct ProfileView: View {
                             showPhotoSourceDialog = true
                         } label: {
                             AvatarView(
-                                initials: firstName.isEmpty ? "?" : String(firstName.prefix(2)).uppercased(),
+                                initials: avatarInitials,
                                 gender: nil,
                                 photoDataBase64: imageBase64,
                                 customEmoji: customEmoji,
@@ -173,8 +174,14 @@ struct ProfileView: View {
                         .buttonStyle(.plain)
 
                         VStack(spacing: 4) {
-                            Text(firstName.isEmpty ? L10n.text("Mon profil", "My profile") : firstName)
+                            Text(!firstName.isEmpty ? firstName
+                                 : (social.profile?.title ?? L10n.text("Mon profil", "My profile")))
                                 .font(.title3.bold())
+                            if let handle = social.profile?.username {
+                                Text("@" + handle)
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
                             Text(L10n.text(
                                 "\(vm.totalCount) rencontre\(vm.totalCount > 1 ? "s" : "") enregistrée\(vm.totalCount > 1 ? "s" : "")",
                                 "\(vm.totalCount) saved encounter\(vm.totalCount == 1 ? "" : "s")"
@@ -546,6 +553,11 @@ struct ProfileView: View {
         }
         .navigationTitle(L10n.text("Apparence", "Appearance"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var avatarInitials: String {
+        let source = !firstName.isEmpty ? firstName : (social.profile?.title ?? "")
+        return source.isEmpty ? "?" : String(source.prefix(2)).uppercased()
     }
 
     private var dataPage: some View {
