@@ -618,33 +618,34 @@ struct InsightTile: View {
     var detail: String = " "
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 3) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(color)
             Text(value)
-                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .font(.system(size: 18, weight: .bold, design: .rounded))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
+                .minimumScaleFactor(0.85)
             Text(detail)
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: 9, weight: .medium))
                 .foregroundColor(.secondary.opacity(0.85))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, minHeight: 118)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 86)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
         .background(Color.themeSurface)
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 14)
                 .stroke(Color.themeSilver.opacity(0.25), lineWidth: 1)
         )
-        .cornerRadius(16)
+        .cornerRadius(14)
     }
 }
