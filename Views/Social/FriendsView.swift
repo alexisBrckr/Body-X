@@ -149,9 +149,7 @@ private struct FriendsHome: View {
         ScrollView {
             LazyVStack(spacing: 18) {
                 ProfileHeader(profile: social.profile, followers: acceptedFollowers.count,
-                              following: social.following.filter { $0.status == .accepted }.count,
-                              sharedCount: social.sharing.enabled.count,
-                              onEdit: { showEdit = true }, onShare: { showSharing = true })
+                              following: social.following.filter { $0.status == .accepted }.count)
 
                 if searchText.trimmingCharacters(in: .whitespaces).count >= 1 {
                     SearchResults(text: searchText)
@@ -188,6 +186,26 @@ private struct FriendsHome: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
                 await social.refresh()
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { showEdit = true } label: {
+                        Label(L10n.text("Modifier le profil", "Edit profile"), systemImage: "pencil")
+                    }
+                    Button { showSharing = true } label: {
+                        Label(L10n.text("Statistiques partagées", "Shared statistics"), systemImage: "slider.horizontal.3")
+                    }
+                    if let profile = social.profile {
+                        ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
+                            Label(L10n.text("Partager le profil", "Share profile"), systemImage: "square.and.arrow.up")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel(L10n.text("Options du profil", "Profile options"))
             }
         }
         .sheet(isPresented: $showSharing) { SharingSettingsView() }
@@ -418,90 +436,39 @@ private struct ProfileHeader: View {
     let profile: SocialProfile?
     let followers: Int
     let following: Int
-    let sharedCount: Int
-    let onEdit: () -> Void
-    let onShare: () -> Void
 
     private var initials: String {
         String((profile?.title ?? "?").replacingOccurrences(of: "@", with: "").prefix(2)).uppercased()
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            ProfilePhotoControl(initials: initials) {
-                LocalAvatar(initials: initials, size: 96)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "camera.fill")
-                            .font(.system(size: 12, weight: .bold)).foregroundColor(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Color.themeAccent, in: Circle())
-                            .overlay(Circle().stroke(Color.themeBlack, lineWidth: 2))
-                    }
-            }
-            .accessibilityLabel(L10n.text("Modifier la photo de profil", "Edit profile photo"))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 20) {
+                ProfilePhotoControl(initials: initials) {
+                    LocalAvatar(initials: initials, size: 84)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 11, weight: .bold)).foregroundColor(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Color.themeAccent, in: Circle())
+                                .overlay(Circle().stroke(Color.themeBlack, lineWidth: 2))
+                        }
+                }
+                .accessibilityLabel(L10n.text("Modifier la photo de profil", "Edit profile photo"))
 
-            VStack(spacing: 2) {
+                counter(followers, L10n.text("abonnés", "followers"))
+                counter(following, L10n.text("abonnements", "following"))
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
                 Text(profile?.title ?? "").font(.title3.weight(.bold))
                 if let profile, !profile.displayName.isEmpty {
                     Text("@" + profile.username).font(.subheadline).foregroundColor(.secondary)
                 }
             }
-
-            HStack(spacing: 0) {
-                counter(followers, L10n.text("abonnés", "followers"))
-                Divider().frame(height: 28)
-                counter(following, L10n.text("abonnements", "following"))
-            }
-            .padding(.vertical, 10)
-            .background(Color.themeSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-            HStack(spacing: 10) {
-                headerButton("pencil", L10n.text("Modifier le profil", "Edit profile"), action: onEdit)
-                if let profile {
-                    ShareLink(item: L10n.text("Retrouve-moi sur Body X : @\(profile.username)", "Find me on Body X: @\(profile.username)")) {
-                        headerLabel("square.and.arrow.up", L10n.text("Partager le profil", "Share profile"))
-                    }
-                }
-            }
-
-            Button(action: onShare) {
-                HStack(spacing: 12) {
-                    Image(systemName: "slider.horizontal.3")
-                        .foregroundColor(.themeAccent)
-                        .frame(width: 24)
-                    Text(L10n.text("Statistiques partagées", "Shared statistics"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.primary)
-                    Spacer()
-                    Text(sharedCount == 0 ? L10n.text("Aucune", "None")
-                                          : L10n.text("\(sharedCount) activée\(sharedCount > 1 ? "s" : "")", "\(sharedCount) on"))
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .background(Color.themeSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
-    }
-
-    private func headerButton(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { headerLabel(icon, title) }
-            .buttonStyle(.plain)
-    }
-
-    private func headerLabel(_ icon: String, _ title: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(1).minimumScaleFactor(0.85)
-            .frame(maxWidth: .infinity, minHeight: 42)
-            .background(Color.themeAccent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .foregroundColor(.themeAccent)
     }
 
     private func counter(_ value: Int, _ label: String) -> some View {
