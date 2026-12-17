@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 struct ProfileView: View {
     @EnvironmentObject var vm: EncounterViewModel
     @EnvironmentObject private var session: SessionCoordinator
+    @EnvironmentObject private var sync: SyncCoordinator
+    @State private var showRestorePrevious = false
 
     @AppStorage("profile.firstName") var firstName: String = ""
     @AppStorage("profile.birthDate") var birthDateTimestamp: Double = Date().addingTimeInterval(-25 * 365.25 * 24 * 60 * 60).timeIntervalSince1970
@@ -344,6 +346,12 @@ struct ProfileView: View {
                     }
                 }
             }
+            .alert(L10n.text("Restaurer la sauvegarde précédente ?", "Restore previous backup?"), isPresented: $showRestorePrevious) {
+                Button(L10n.text("Restaurer", "Restore")) { vm.restoreAutomaticRecoveryBackup() }
+                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+            } message: {
+                Text(L10n.text("Ton journal actuel est sauvegardé avant le remplacement.", "Your current journal is backed up before replacement."))
+            }
             .alert(L10n.text("Tout supprimer ?", "Delete everything?"), isPresented: $showDeleteAll) {
                 Button(L10n.text("Supprimer", "Delete"), role: .destructive) {
                     showDeleteAll = false
@@ -354,7 +362,10 @@ struct ProfileView: View {
                 }
                 Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
             } message: {
-                Text(L10n.text("Cette action est irréversible.", "This action cannot be undone."))
+                Text(sync.status == .ready
+                     ? L10n.text("Cette action est irréversible. La synchronisation est active : une suppression de nombreuses entrées te demandera une confirmation avant d'être envoyée à tes autres appareils.",
+                                 "This cannot be undone. Sync is on: deleting many entries will ask for confirmation before reaching your other devices.")
+                     : L10n.text("Cette action est irréversible.", "This action cannot be undone."))
             }
             .alert(L10n.text("Accès requis", "Access required"), isPresented: $showPhotoAccessAlert) {
                 Button("OK", role: .cancel) {}
@@ -539,6 +550,18 @@ struct ProfileView: View {
 
     private var dataPage: some View {
         List {
+            Section {
+                Button {
+                    showRestorePrevious = true
+                } label: {
+                    Label(L10n.text("Restaurer la sauvegarde précédente", "Restore previous backup"),
+                          systemImage: "clock.arrow.circlepath")
+                }
+                .foregroundColor(.themeAccent)
+            } footer: {
+                Text(L10n.text("Récupère l'état de ton journal avant la dernière modification enregistrée. L'état actuel est d'abord mis de côté.",
+                               "Recovers your journal as it was before the last saved change. The current state is set aside first."))
+            }
                 Section {
                     Button {
                         exportTransferFile()

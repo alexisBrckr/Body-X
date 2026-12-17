@@ -24,6 +24,8 @@ nonisolated enum SyncError: Error, Equatable {
     case keyBundleAlreadyExists
     case missingKey
     case conflict
+    /// Trop de suppressions d'un coup : on s'arrête avant d'effacer quoi que ce soit.
+    case massDeletion(count: Int, fromServer: Bool)
 }
 
 /// Dernier état synchronisé : sert à détecter ce qui a changé localement.

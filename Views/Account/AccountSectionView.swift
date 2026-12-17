@@ -149,6 +149,26 @@ extension AccountSectionView {
                       systemImage: "key")
             }
             .sheet(isPresented: $showRecoveryEntry) { recoveryEntrySheet }
+        case .deletionBlocked(let count, let fromServer):
+            VStack(alignment: .leading, spacing: 10) {
+                Label(L10n.text("Synchronisation en pause", "Sync paused"), systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline).foregroundColor(.orange)
+                Text(fromServer
+                     ? L10n.text("Un autre appareil veut supprimer \(count) éléments de ce journal. Par sécurité, rien n'a été supprimé.",
+                                 "Another device wants to delete \(count) items from this journal. For safety, nothing was deleted.")
+                     : L10n.text("Ce journal a perdu \(count) éléments depuis la dernière synchro. Par sécurité, rien n'a été supprimé sur les autres appareils.",
+                                 "This journal lost \(count) items since the last sync. For safety, nothing was deleted on your other devices."))
+                    .font(.footnote).foregroundColor(.secondary)
+                Button(fromServer ? L10n.text("Garder mes données", "Keep my data")
+                                  : L10n.text("Restaurer depuis mes autres appareils", "Restore from my other devices")) {
+                    Task { await sync.resolveBlockedDeletion(fromServer ? .keepMine : .restoreServer) }
+                }
+                .buttonStyle(.borderedProminent).tint(.themeAccent)
+                Button(L10n.text("Supprimer vraiment", "Really delete"), role: .destructive) {
+                    Task { await sync.resolveBlockedDeletion(.allow) }
+                }
+            }
+            .padding(.vertical, 4)
         case .ready, .syncing:
             HStack {
                 Label(L10n.text("Synchronisation chiffrée", "Encrypted sync"), systemImage: "checkmark.icloud")

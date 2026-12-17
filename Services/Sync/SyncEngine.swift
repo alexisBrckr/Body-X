@@ -16,8 +16,17 @@ nonisolated struct SyncEngine: Sendable {
         var undecryptable: Int
     }
 
+    /// Au-delà de ce seuil (en nombre ET en proportion), des suppressions groupées ne sont jamais
+    /// envoyées ni appliquées sans confirmation explicite de l'utilisateur.
+    static let massDeletionMinimum = 5
+    static let massDeletionRatio = 0.2
+
+    static func isMassDeletion(_ count: Int, among total: Int) -> Bool {
+        count > massDeletionMinimum && Double(count) > Double(total) * massDeletionRatio
+    }
+
     func run(snapshot: JournalSnapshot, key: SymmetricKey, state initial: SyncState,
-             now: Date = Date()) async throws -> Outcome {
+             now: Date = Date(), allowMassDeletion: Bool = false) async throws -> Outcome {
         let now = Date(timeIntervalSince1970: (now.timeIntervalSince1970 * 1000).rounded(.down) / 1000)
         var state = initial
 
@@ -46,6 +55,12 @@ nonisolated struct SyncEngine: Sendable {
                                                                          kind: entry.kind, key: key),
                                          modifiedAt: now, deleted: true))
             state.records[id] = .init(hash: "", modifiedAt: now, kind: entry.kind, deleted: true)
+        }
+
+        let tombstones = outgoing.filter(\.deleted).count
+        let knownLive = initial.records.values.filter { !$0.deleted }.count
+        if !allowMassDeletion, Self.isMassDeletion(tombstones, among: knownLive) {
+            throw SyncError.massDeletion(count: tombstones, fromServer: false)
         }
 
         // 2. Envoi.
@@ -89,6 +104,11 @@ nonisolated struct SyncEngine: Sendable {
                 }
             }
             if page.count < pageSize { break }
+        }
+        let remoteDeletions = changes.deletedPersonIDs.count + changes.deletedEncounterIDs.count
+        let localLive = snapshot.persons.count + snapshot.encounters.count
+        if !allowMassDeletion, Self.isMassDeletion(remoteDeletions, among: localLive) {
+            throw SyncError.massDeletion(count: remoteDeletions, fromServer: true)
         }
         state.cursor = cursor
         return Outcome(state: state, changes: changes, pushed: outgoing.count, undecryptable: undecryptable)

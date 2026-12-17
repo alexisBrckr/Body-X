@@ -13,6 +13,7 @@ final class SyncCoordinator: ObservableObject {
         case needsRecoveryCode    // synchro activée ailleurs : il faut le code sur cet appareil
         case ready
         case syncing
+        case deletionBlocked(count: Int, fromServer: Bool)   // suppression en masse : attend ton choix
     }
 
     enum Failure: Equatable { case network, invalidCode, keyExists, other }
@@ -130,7 +131,7 @@ final class SyncCoordinator: ObservableObject {
     }
 
     func scheduleSync() {
-        guard status == .ready else { return }
+        guard case .ready = status else { return }
         debounce?.cancel()
         debounce = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -139,17 +140,37 @@ final class SyncCoordinator: ObservableObject {
         }
     }
 
-    func syncNow() async {
+    /// Résolution d'une suppression en masse bloquée.
+    enum Resolution {
+        case allow          // je veux vraiment supprimer
+        case keepMine       // garde mes données de cet appareil (elles reviennent sur le serveur)
+        case restoreServer  // reprends tout depuis le serveur
+    }
+
+    func resolveBlockedDeletion(_ resolution: Resolution) async {
+        guard case .deletionBlocked = status, let account else { return }
+        status = .ready
+        switch resolution {
+        case .allow:
+            await syncNow(allowMassDeletion: true)
+        case .keepMine, .restoreServer:
+            stateStore.remove(uid: account.uid)   // repart d'un état vierge : rien n'est supprimé
+            await syncNow()
+        }
+    }
+
+    func syncNow(allowMassDeletion: Bool = false) async {
         guard !running, status == .ready, let account,
               let key = keyStore.key(for: account.uid),
               let remote = makeRemote(account, session),
               let snapshot = journal.syncSnapshot() else { return }
         running = true
         status = .syncing
-        defer { running = false; if status == .syncing { status = .ready } }
+        defer { running = false; if case .syncing = status { status = .ready } }
         do {
             let engine = SyncEngine(remote: remote)
-            let outcome = try await engine.run(snapshot: snapshot, key: key, state: stateStore.load(uid: account.uid))
+            let outcome = try await engine.run(snapshot: snapshot, key: key, state: stateStore.load(uid: account.uid),
+                                               allowMassDeletion: allowMassDeletion)
             journal.applySyncChanges(outcome.changes)
             var state = outcome.state
             if !outcome.changes.isEmpty, let after = journal.syncSnapshot() {
@@ -160,6 +181,8 @@ final class SyncCoordinator: ObservableObject {
             failure = nil
         } catch SyncError.network {
             failure = .network
+        } catch SyncError.massDeletion(let count, let fromServer) {
+            status = .deletionBlocked(count: count, fromServer: fromServer)
         } catch {
             failure = .other
         }

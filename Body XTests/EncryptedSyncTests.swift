@@ -131,4 +131,23 @@ struct EncryptedSyncTests {
         #expect(out.undecryptable == 1)
         #expect(out.changes.isEmpty)
     }
+
+    @Test("Une suppression en masse est bloquée, jamais envoyée ni appliquée sans confirmation")
+    func massDeletionGuard() async throws {
+        let remote = FakeRemote()
+        let engine = SyncEngine(remote: remote)
+        let key = JournalCrypto.generateJournalKey()
+        let big = JournalSnapshot(persons: [], encounters: (0..<30).map { encounter("P\($0)") })
+        let first = try await engine.run(snapshot: big, key: key, state: SyncState())
+        let empty = JournalSnapshot(persons: [], encounters: [])
+        await #expect(throws: SyncError.massDeletion(count: 30, fromServer: false)) {
+            try await engine.run(snapshot: empty, key: key, state: first.state)
+        }
+        #expect(await remote.rawPayloads().count == 30)
+        let allowed = try await engine.run(snapshot: empty, key: key, state: first.state, allowMassDeletion: true)
+        #expect(allowed.pushed == 30)
+        await #expect(throws: SyncError.massDeletion(count: 30, fromServer: true)) {
+            try await engine.run(snapshot: big, key: key, state: first.state, now: Date().addingTimeInterval(100))
+        }
+    }
 }
