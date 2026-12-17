@@ -10,6 +10,8 @@ struct AddEncounterView: View {
 
     // Edit mode
     var editingEncounter: Encounter?
+    /// Lieu pré-rempli (ajout depuis la carte) : ville, adresse et coordonnées sont repris tels quels.
+    var prefilledLocation: Encounter?
 
     // Form fields
     @State private var firstName: String = ""
@@ -558,6 +560,19 @@ struct AddEncounterView: View {
     }
 
     private func prefillIfEditing() {
+        if editingEncounter == nil, let place = prefilledLocation {
+            isApplyingAddressSuggestion = true
+            city = place.city
+            precisePlace = place.precisePlace
+            selectedLatitude = place.latitude
+            selectedLongitude = place.longitude
+            pinOnMap = true
+            Task { @MainActor in
+                await Task.yield()
+                isApplyingAddressSuggestion = false
+            }
+            return
+        }
         guard let e = editingEncounter else { return }
         selectedExistingPersonID = e.personId
         personLinkMode = .new

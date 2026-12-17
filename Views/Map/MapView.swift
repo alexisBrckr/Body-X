@@ -35,6 +35,7 @@ struct EncounterMapView: View {
     @State private var selectedPinID: UUID?
     @State private var detailEncounter: Encounter?
     @State private var selectedLocationGroup: EncounterAnnotation?
+    @State private var addEncounterAnnotation: EncounterAnnotation?
     @State private var mapDisplayStyle: MapDisplayStyle = .standard
     @State private var selectedTypeFilter: MapTypeFilter = .all
 
@@ -159,6 +160,9 @@ struct EncounterMapView: View {
             .sheet(item: $selectedLocationGroup) { annotation in
                 MapLocationEncountersView(annotation: annotation)
             }
+            .sheet(item: $addEncounterAnnotation) { annotation in
+                AddEncounterView(prefilledLocation: annotation.latestEncounter)
+            }
         }
     }
 
@@ -268,45 +272,61 @@ struct EncounterMapView: View {
     private func pinDetailCard(annotation: EncounterAnnotation) -> some View {
         let encounter = annotation.latestEncounter
 
-        return HStack(spacing: 12) {
-            AvatarView(
-                initials: encounter.initials,
-                gender: encounter.gender,
-                encounterType: annotation.encounters.count == 1 ? encounter.primaryType : nil,
-                photoDataBase64: encounter.photoDataBase64,
-                customEmoji: encounter.customEmoji,
-                customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
-                size: 48
-            )
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(locationTitle(for: encounter))
+                        .font(.system(size: 15, weight: .semibold))
+                    HStack(spacing: 8) {
+                        Text(L10n.encounterCount(annotation.encounters.count))
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                        ForEach(EncounterType.allCases, id: \.self) { type in
+                            let count = annotation.count(for: type)
+                            if count > 0 {
+                                Text("\(type.emoji) \(count)")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                        }
+                    }
+                }
+                Spacer()
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { selectedPinID = nil }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 22))
+                        .foregroundColor(.secondary)
+                }
+                .accessibilityLabel(L10n.text("Fermer", "Close"))
+            }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(locationTitle(for: encounter))
-                    .font(.system(size: 15, weight: .semibold))
-                Text(L10n.encounterCount(annotation.encounters.count))
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                HStack(spacing: 8) {
-                    ForEach(EncounterType.allCases, id: \.self) { type in
-                        let count = annotation.count(for: type)
-                        if count > 0 {
-                            Text("\(type.emoji) \(count)")
-                                .font(.system(size: 12, weight: .semibold))
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(annotation.encounters) { item in
+                        Button {
+                            detailEncounter = item
+                        } label: {
+                            EncounterRowView(encounter: item)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if item.id != annotation.encounters.last?.id {
+                            Divider()
                         }
                     }
                 }
             }
-
-            Spacer()
+            .frame(maxHeight: 220)
 
             Button {
-                if annotation.encounters.count == 1 {
-                    detailEncounter = encounter
-                } else {
-                    selectedLocationGroup = annotation
-                }
+                addEncounterAnnotation = annotation
             } label: {
-                Image(systemName: "arrow.right.circle.fill")
-                    .font(.system(size: 28))
+                Label(L10n.text("Ajouter une rencontre ici", "Add an encounter here"), systemImage: "plus.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color.themeAccent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
                     .foregroundColor(.themeAccent)
             }
         }
@@ -373,6 +393,7 @@ struct EncounterMapView: View {
 private struct MapLocationEncountersView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedEncounter: Encounter?
+    @State private var showAddHere = false
 
     let annotation: EncounterAnnotation
 
@@ -405,6 +426,14 @@ private struct MapLocationEncountersView: View {
                         }
                         .buttonStyle(.plain)
                     }
+
+                    Button {
+                        showAddHere = true
+                    } label: {
+                        Label(L10n.text("Ajouter une rencontre ici", "Add an encounter here"), systemImage: "plus.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.themeAccent)
+                    }
                 }
             }
             .navigationTitle(L10n.encounterCount(annotation.encounters.count))
@@ -416,6 +445,9 @@ private struct MapLocationEncountersView: View {
             }
             .sheet(item: $selectedEncounter) { encounter in
                 EncounterDetailView(encounter: encounter)
+            }
+            .sheet(isPresented: $showAddHere) {
+                AddEncounterView(prefilledLocation: annotation.latestEncounter)
             }
         }
     }
