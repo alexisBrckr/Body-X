@@ -380,8 +380,8 @@ struct EncounterMapView: View {
             longitude: (minLon + maxLon) / 2
         )
         let span = MKCoordinateSpan(
-            latitudeDelta: max((maxLat - minLat) * 1.6, 0.08),
-            longitudeDelta: max((maxLon - minLon) * 1.6, 0.08)
+            latitudeDelta: min(max((maxLat - minLat) * 1.6, 0.08), 160),
+            longitudeDelta: min(max((maxLon - minLon) * 1.6, 0.08), 340)
         )
 
         withAnimation(.easeInOut(duration: 0.35)) {
