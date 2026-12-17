@@ -60,7 +60,7 @@ struct PrivacyPolicyView: View {
             Section {
                 Text(L10n.text("Politique de confidentialité de BodyX", "BodyX Privacy Policy"))
                     .font(.headline)
-                PrivacyPolicyText(L10n.text("Dernière mise à jour : 11 octobre 2026", "Last updated: October 11, 2026"))
+                PrivacyPolicyText(L10n.text("Dernière mise à jour : 17 décembre 2026", "Last updated: December 17, 2026"))
                     .foregroundColor(.secondary)
             }
 
@@ -109,18 +109,14 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("3. Compte Body X facultatif", "3. Optional Body X account")) {
+            Section(L10n.text("3. Aucun compte requis", "3. No account required")) {
                 PrivacyPolicyText(L10n.text(
-                    "BodyX peut être utilisé sans créer de compte. Les fonctionnalités principales et le journal local restent accessibles sans connexion.",
-                    "BodyX can be used without creating an account. Core features and the local journal remain available without signing in."
+                    "BodyX fonctionne sans compte, sans inscription et sans connexion Internet. Aucune adresse e-mail, aucun mot de passe et aucun identifiant n’est demandé ni collecté.",
+                    "BodyX works without an account, sign-up, or Internet connection. No email address, password, or identifier is requested or collected."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "Si vous choisissez de créer un compte ou de vous connecter avec Google, Firebase Authentication traite votre identifiant de compte, votre adresse e-mail et les informations de profil fournies par le fournisseur de connexion.",
-                    "If you choose to create an account or sign in with Google, Firebase Authentication processes your account identifier, email address, and profile information supplied by the sign-in provider."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "BodyX ne stocke jamais votre mot de passe. La connexion au compte ne remplace pas le code Body X, Face ID ou Touch ID.",
-                    "BodyX never stores your password. Account sign-in does not replace the Body X code, Face ID, or Touch ID."
+                    "L’accès à l’application est protégé uniquement par le code Body X, Face ID ou Touch ID, que vous configurez sur votre appareil.",
+                    "Access to the app is protected only by the Body X code, Face ID, or Touch ID that you set up on your device."
                 ))
             }
 
@@ -128,14 +124,6 @@ struct PrivacyPolicyView: View {
                 PrivacyPolicyText(L10n.text(
                     "Les rencontres, personnes, notes, photos privées, statistiques et positions enregistrées dans BodyX sont conservées localement sur votre appareil.",
                     "Encounters, people, notes, private photos, statistics, and locations saved in BodyX are kept locally on your device."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Le journal personnel n’est pas synchronisé avec Firebase lors d’une connexion ou d’une déconnexion.",
-                    "The personal journal is not synchronized with Firebase when signing in or out."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Lorsque vous utilisez un compte, un profil Body X minimal peut être enregistré dans Cloud Firestore : identifiant Firebase, nom d’affichage, avatar public facultatif et date de création. L’adresse e-mail reste gérée par Firebase Authentication et n’est pas ajoutée au profil Firestore.",
-                    "When you use an account, a minimal Body X profile may be stored in Cloud Firestore: Firebase identifier, display name, optional public avatar, and creation date. The email address remains managed by Firebase Authentication and is not added to the Firestore profile."
                 ))
             }
 
@@ -187,20 +175,12 @@ struct PrivacyPolicyView: View {
                     "Protecting your privacy is one of BodyX’s priorities."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "Le journal reste chiffré sur l’appareil. Si vous activez volontairement la synchronisation privée, son contenu est chiffré de bout en bout avant tout envoi vers Firebase.",
-                    "The journal remains encrypted on device. If you voluntarily enable private synchronization, its content is end-to-end encrypted before anything is sent to Firebase."
+                    "Le journal reste chiffré sur l’appareil et n’est envoyé nulle part.",
+                    "The journal remains encrypted on your device and is not sent anywhere."
                 ))
                 PrivacyPolicyText(L10n.text(
                     "BodyX permet de protéger l’accès à vos informations grâce à un code PIN personnel défini par l’utilisateur ainsi qu’aux mécanismes biométriques pris en charge par votre appareil, tels que Face ID ou Touch ID.",
                     "BodyX can protect access to your information with a personal PIN code defined by the user and with biometric mechanisms supported by your device, such as Face ID or Touch ID."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Le profil social, les demandes d’abonnement, les blocages et les statistiques agrégées explicitement autorisées sont stockés dans Firebase. L’adresse e-mail n’est jamais utilisée pour la recherche.",
-                    "The social profile, follow requests, blocks, and explicitly allowed aggregate statistics are stored in Firebase. Email is never used for search."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Aucune rencontre source, identité de personne, photo privée, adresse ou note du journal n’est publiée dans l’espace social. Toutes les statistiques sociales sont masquées par défaut.",
-                    "No source encounter, person identity, private photo, address, or journal note is published to the social area. All social statistics are hidden by default."
                 ))
                 PrivacyPolicyText(L10n.text(
                     "Toutefois, la sécurité de vos données dépend également de la protection de votre appareil. Nous vous recommandons d’utiliser un code de verrouillage sécurisé et de maintenir votre système d’exploitation à jour.",
