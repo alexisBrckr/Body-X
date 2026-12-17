@@ -231,6 +231,56 @@ struct MonthlyTypeChip: View {
 
 struct ActivityHeatmapView: View {
     let points: [EncounterViewModel.DailyActivityPoint]
+    var encounters: [Encounter] = []
+    @State private var selectedDay: Date?
+
+    private var selectedDayEncounters: [Encounter] {
+        guard let selectedDay else { return [] }
+        let calendar = Calendar.current
+        return encounters.filter { calendar.isDate($0.date, inSameDayAs: selectedDay) }
+    }
+
+    @ViewBuilder
+    private var selectedDayDetail: some View {
+        if let selectedDay {
+            let items = selectedDayEncounters
+            let formatter: DateFormatter = {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
+                f.dateStyle = .full
+                return f
+            }()
+            VStack(alignment: .leading, spacing: 6) {
+                Text(formatter.string(from: selectedDay).capitalized)
+                    .font(.system(size: 13, weight: .semibold))
+                if items.isEmpty {
+                    Text(L10n.text("Aucune rencontre ce jour-là", "No encounter that day"))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                } else {
+                    let average = items.map(\.rating).reduce(0, +) / Double(items.count)
+                    let typeText = EncounterType.allCases.compactMap { type -> String? in
+                        let n = items.filter { $0.hasType(type) }.count
+                        return n > 0 ? "\(shortTitle(for: type)) \(n)" : nil
+                    }.joined(separator: " · ")
+                    Text(L10n.text(
+                        "\(items.count) rencontre\(items.count > 1 ? "s" : "") · note moyenne \(String(format: "%.1f", average))",
+                        "\(items.count) encounter\(items.count == 1 ? "" : "s") · average rating \(String(format: "%.1f", average))"
+                    ))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    if !typeText.isEmpty {
+                        Text(typeText)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.themeAccent)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
 
     private var weeks: [[EncounterViewModel.DailyActivityPoint]] {
         stride(from: 0, to: points.count, by: 7).map { start in
@@ -322,6 +372,17 @@ struct ActivityHeatmapView: View {
                                                 RoundedRectangle(cornerRadius: 3)
                                                     .stroke(Color.themeSilver.opacity(day.count > 0 ? 0 : 0.08), lineWidth: 0.5)
                                             )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 3)
+                                                    .stroke(Color.primary, lineWidth: isSelected(day) ? 1.5 : 0)
+                                            )
+                                            .contentShape(Rectangle())
+                                            .onTapGesture {
+                                                guard !day.isFuture else { return }
+                                                withAnimation(.easeOut(duration: 0.15)) {
+                                                    selectedDay = isSelected(day) ? nil : day.date
+                                                }
+                                            }
                                             .accessibilityLabel(accessibilityText(for: day))
                                     }
                                 }
@@ -352,7 +413,14 @@ struct ActivityHeatmapView: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundColor(.secondary)
             }
+
+            selectedDayDetail
         }
+    }
+
+    private func isSelected(_ day: EncounterViewModel.DailyActivityPoint) -> Bool {
+        guard let selectedDay else { return false }
+        return Calendar.current.isDate(day.date, inSameDayAs: selectedDay)
     }
 
     private func scrollToLatestWeek(with proxy: ScrollViewProxy) {

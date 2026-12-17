@@ -53,6 +53,12 @@ struct StatsView: View {
         return min(max(12, weeks + 2), 520)
     }
 
+    private var heatmapEncounters: [Encounter] {
+        let type = mode == .global ? nil : selectedType
+        guard let type else { return vm.encounters }
+        return vm.encounters.filter { $0.hasType(type) }
+    }
+
     private var dailyActivityPoints: [EncounterViewModel.DailyActivityPoint] {
         vm.dailyActivity(lastWeeks: activityWeeks, type: mode == .global ? nil : selectedType)
     }
@@ -120,7 +126,7 @@ struct StatsView: View {
 
                 // MARK: - Activity heatmap
                 Section(header: Text(L10n.text("Activité", "Activity"))) {
-                    ActivityHeatmapView(points: dailyActivityPoints)
+                    ActivityHeatmapView(points: dailyActivityPoints, encounters: heatmapEncounters)
                         .padding(.vertical, 6)
                 }
 
