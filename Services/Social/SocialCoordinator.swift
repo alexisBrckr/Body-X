@@ -95,7 +95,7 @@ final class SocialCoordinator: ObservableObject {
         }
         await run {
             try await store.createProfile(userID: me, username: name,
-                                          displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines))
+                                          displayName: String(displayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)))
         }
         await refresh()
     }
