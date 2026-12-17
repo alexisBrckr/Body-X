@@ -268,8 +268,8 @@ struct ActivityHeatmapView: View {
                         return n > 0 ? "\(shortTitle(for: type)) \(n)" : nil
                     }.joined(separator: " · ")
                     Text(L10n.text(
-                        "\(items.count) rencontre\(items.count > 1 ? "s" : "") · note moyenne \(String(format: "%.1f", average))",
-                        "\(items.count) encounter\(items.count == 1 ? "" : "s") · average rating \(String(format: "%.1f", average))"
+                        "\(items.count) rencontre\(items.count > 1 ? "s" : "") · note moyenne \(RatingScale.formattedAverage(average))",
+                        "\(items.count) encounter\(items.count == 1 ? "" : "s") · average rating \(RatingScale.formattedAverage(average))"
                     ))
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)

@@ -138,7 +138,7 @@ extension ProfileView {
             parts.append(context.localizedName)
         }
         if encounter.rating > 0 {
-            parts.append("\(RatingScale.formatted(encounter.rating))/5")
+            parts.append("\(RatingScale.formatted(encounter.rating))/10")
         }
         if let outcome = encounter.outcome {
             parts.append(outcome.localizedName)

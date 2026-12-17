@@ -23,6 +23,8 @@ struct AddEncounterView: View {
     @State private var city: String = ""
     @State private var precisePlace: String = ""
     @State private var rating: Double = 0
+    @State private var criteriaScores: [String: Double] = [:]
+    @AppStorage(RatingCriterion.storageKey) private var ratingCriteriaRaw: String = ""
     @State private var outcome: EncounterOutcome? = nil
     @State private var wouldMeetAgain: Bool = false
     @State private var note: String = ""
@@ -337,17 +339,24 @@ struct AddEncounterView: View {
                 }
 
                 // MARK: Note
-                Section(header: Text(L10n.text("Note globale", "Overall rating"))) {
+                Section {
+                    ForEach(RatingCriterion.enabled(ratingCriteriaRaw)) { criterion in
+                        CriterionSliderRow(criterion: criterion, value: Binding(
+                            get: { criteriaScores[criterion.rawValue] ?? 0 },
+                            set: { criteriaScores[criterion.rawValue] = $0 > 0 ? $0 : nil }
+                        ))
+                    }
+                } header: {
                     HStack {
-                        StarPickerView(rating: $rating)
+                        Text(L10n.text("Notes", "Ratings"))
                         Spacer()
-                        if rating > 0 {
-                            Text("\(RatingScale.formatted(rating)) / 5")
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
+                        let total = ratingFromScores()
+                        if total > 0 {
+                            Text("\(RatingScale.formatted(total)) / 10")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.themeAccent)
                         }
                     }
-                    .padding(.vertical, 4)
                 }
 
                 // MARK: Critères
@@ -614,6 +623,8 @@ struct AddEncounterView: View {
         city      = e.city
         precisePlace = e.precisePlace
         rating    = e.rating
+        // Ancienne rencontre sans critères : sa note globale devient le critère « Globale ».
+        criteriaScores = e.criteria ?? (e.rating > 0 ? [RatingCriterion.overall.rawValue: e.rating * RatingScale.displayFactor] : [:])
         outcome = e.outcome
         wouldMeetAgain = e.wouldMeetAgain
         note      = e.note
@@ -647,13 +658,14 @@ struct AddEncounterView: View {
             gender: gender,
             context: context,
             city: sanitizedCity,
-            rating: rating,
+            rating: ratingFromScores(),
             note: sanitizedNote,
             pinOnMap: pinOnMap,
             precisePlace: sanitizedPrecisePlace,
             outcome: outcome,
             wouldMeetAgain: wouldMeetAgain,
         )
+        encounter.criteria = criteriaScores.isEmpty ? nil : criteriaScores
         encounter.photoDataBase64 = photoDataBase64
         encounter.type = orderedSelectedTypes.first
         encounter.types = orderedSelectedTypes
@@ -699,6 +711,14 @@ struct AddEncounterView: View {
     }
 
     /// Cherche la position : adresse complète, puis recherche de lieux, puis la ville seule.
+    /// La note vient des critères visibles ; les critères masqués dans le Profil ne la faussent pas
+    /// (ils restent enregistrés, et servent seulement s'il n'y a aucune autre note).
+    private func ratingFromScores() -> Double {
+        let visible = Set(RatingCriterion.enabled(ratingCriteriaRaw).map(\.rawValue))
+        let shown = criteriaScores.filter { visible.contains($0.key) }
+        return RatingCriterion.storedRating(from: shown.isEmpty ? criteriaScores : shown)
+    }
+
     private func withCoordinates(_ encounter: Encounter) async -> Encounter {
         var result = encounter
         let place = encounter.precisePlace.trimmingCharacters(in: .whitespacesAndNewlines)

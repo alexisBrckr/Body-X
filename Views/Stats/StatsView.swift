@@ -30,8 +30,8 @@ struct StatsView: View {
 
     private func displayedRatingValues(for distribution: [Double: Int]) -> [Double] {
         RatingScale.descendingValues.filter { value in
-            if value.truncatingRemainder(dividingBy: 1) == 0 {
-                return value >= 1
+            if value.truncatingRemainder(dividingBy: 0.5) == 0 {
+                return value >= 0.5
             }
 
             return (distribution[value] ?? 0) > 0
@@ -185,7 +185,7 @@ struct StatsView: View {
                             let count = distribution[star] ?? 0
                             let max   = distribution.values.max() ?? 1
                             HStack(spacing: 10) {
-                                Text("\(RatingScale.formatted(star))★")
+                                Text("\(RatingScale.formatted(star))")
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundColor(.secondary)
                                     .frame(width: 42, alignment: .leading)

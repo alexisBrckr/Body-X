@@ -420,12 +420,14 @@ extension ProfileView {
 
     private func readableRating(from summary: String) -> Double {
         for part in summary.components(separatedBy: " · ") {
-            guard part.contains("/5") else { continue }
+            // « 7/10 » (format actuel) ou « 3.5/5 » (anciennes notes).
+            let onTen = part.contains("/10")
+            guard onTen || part.contains("/5") else { continue }
             let rawValue = part.components(separatedBy: "/").first?
                 .replacingOccurrences(of: ",", with: ".")
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if let rating = Double(rawValue) {
-                return RatingScale.normalized(rating)
+                return onTen ? RatingScale.stored(fromTen: rating) : RatingScale.normalized(rating)
             }
         }
 

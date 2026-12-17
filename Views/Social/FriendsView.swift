@@ -391,7 +391,8 @@ extension StatKey {
 
     func formatted(_ value: Double) -> String {
         switch self {
-        case .avgRating, .perMonth: return String(format: "%.1f", value)
+        case .avgRating: return RatingScale.formattedAverage(value) + " / 10"
+        case .perMonth: return String(format: "%.1f", value)
         case .meetAgainPct: return "\(Int(value.rounded())) %"
         case .longestGapDays: return "\(Int(value.rounded())) j"
         default: return "\(Int(value.rounded()))"

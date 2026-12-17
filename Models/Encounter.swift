@@ -87,6 +87,8 @@ struct Encounter: Identifiable, Codable {
     var context: EncounterContext?
     var city: String
     var rating: Double
+    /// Notes par critère sur 10 (clés de `RatingCriterion`). Absent sur les anciennes rencontres.
+    var criteria: [String: Double]? = nil
     var note: String
     var pinOnMap: Bool
     var precisePlace: String = ""

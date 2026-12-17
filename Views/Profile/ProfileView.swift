@@ -6,6 +6,7 @@ import Photos
 import UniformTypeIdentifiers
 
 struct ProfileView: View {
+    @AppStorage(RatingCriterion.storageKey) private var ratingCriteriaRaw: String = ""
     @EnvironmentObject var vm: EncounterViewModel
     @EnvironmentObject private var session: SessionCoordinator
     @EnvironmentObject private var sync: SyncCoordinator
@@ -188,6 +189,8 @@ struct ProfileView: View {
                             session.state.account?.email ?? L10n.text("Connexion, synchro chiffrée", "Sign in, encrypted sync")) { accountPage }
                     hubLink("lock.shield.fill", .green, L10n.text("Sécurité et confidentialité", "Security & privacy"),
                             L10n.text("Verrouillage, mode discret", "Lock, discreet mode")) { securityPage }
+                    hubLink("star.leadinghalf.filled", .yellow, L10n.text("Notation", "Ratings"),
+                            L10n.text("Critères d'une rencontre", "Encounter criteria")) { ratingPage }
                     hubLink("paintbrush.fill", .orange, L10n.text("Apparence et langue", "Appearance & language"),
                             L10n.text("Thème, langue", "Theme, language")) { appearancePage }
                     hubLink("externaldrive.fill", .gray, L10n.text("Mes données", "My data"),
@@ -393,6 +396,31 @@ struct ProfileView: View {
 
         }
         .navigationTitle(L10n.text("Sécurité", "Security"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var ratingPage: some View {
+        List {
+            Section {
+                ForEach(RatingCriterion.allCases) { criterion in
+                    Toggle(isOn: Binding(
+                        get: { RatingCriterion.enabled(ratingCriteriaRaw).contains(criterion) },
+                        set: { on in
+                            var current = Set(RatingCriterion.enabled(ratingCriteriaRaw))
+                            if on { current.insert(criterion) } else if current.count > 1 { current.remove(criterion) }
+                            ratingCriteriaRaw = RatingCriterion.serialize(current)
+                        }
+                    )) {
+                        Text("\(criterion.emoji) \(criterion.title)")
+                    }
+                    .tint(.themeAccent)
+                }
+            } footer: {
+                Text(L10n.text("Chaque critère est noté sur 10. Sans « Globale », la note est la moyenne.",
+                               "Each criterion is rated out of 10. Without “Overall”, the rating is the average."))
+            }
+        }
+        .navigationTitle(L10n.text("Notation", "Ratings"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
