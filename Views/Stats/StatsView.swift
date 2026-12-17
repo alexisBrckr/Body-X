@@ -46,8 +46,15 @@ struct StatsView: View {
         vm.monthlySeries(type: mode == .global ? nil : selectedType)
     }
 
+    /// Remonte jusqu'à la toute première rencontre (au moins 12 semaines, au plus 10 ans).
+    private var activityWeeks: Int {
+        guard let oldest = vm.encounters.map(\.date).min() else { return 12 }
+        let weeks = Calendar.current.dateComponents([.weekOfYear], from: oldest, to: Date()).weekOfYear ?? 0
+        return min(max(12, weeks + 2), 520)
+    }
+
     private var dailyActivityPoints: [EncounterViewModel.DailyActivityPoint] {
-        vm.dailyActivity(lastWeeks: 12, type: mode == .global ? nil : selectedType)
+        vm.dailyActivity(lastWeeks: activityWeeks, type: mode == .global ? nil : selectedType)
     }
 
     private var uniquePeopleLabel: String {
