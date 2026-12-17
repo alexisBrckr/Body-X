@@ -76,6 +76,8 @@ struct DataRecoveryView: View {
 
     private var title: String {
         switch state {
+        case .missingEncryptionKey:
+            return L10n.text("Clé locale absente", "Local key missing")
         case .decryptionError:
             return L10n.text("Déchiffrement impossible", "Unable to decrypt")
         case .decodingError:
