@@ -3,7 +3,7 @@ import Security
 
 /// Adaptateur Supabase Auth (GoTrue) via l'API REST, sans dépendance externe.
 /// Ne manipule que l'identité : aucune donnée du journal ne passe ici.
-    actor SupabaseAuthProvider: AuthProvider {
+actor SupabaseAuthProvider: AuthProvider {
     private let config: SupabaseConfig
     private let urlSession: URLSession
     private let sessionStore: AuthSessionStore
