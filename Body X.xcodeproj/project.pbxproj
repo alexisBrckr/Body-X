@@ -23,6 +23,8 @@
 		D2B6323030D459EC00D50A7A /* SupabaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6322B30D459EB00D50A7A /* SupabaseConfig.swift */; };
 		D2B6323130D459EC00D50A7A /* SupabaseAuthProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6322A30D459EB00D50A7A /* SupabaseAuthProvider.swift */; };
 		D2B6323230D459EC00D50A7A /* SessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6322930D459EB00D50A7A /* SessionCoordinator.swift */; };
+		D2B6324830D45C4300D50A7A /* AccountAuthSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6324530D45C4300D50A7A /* AccountAuthSheet.swift */; };
+		D2B6324930D45C4300D50A7A /* AccountSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2B6324630D45C4300D50A7A /* AccountSectionView.swift */; };
 		D2FDD6B92FCE00A900873C09 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D2FDD6B82FCE00A900873C09 /* Assets.xcassets */; };
 		D2FDD6BB2FCE00A900873C09 /* AvatarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FDD6A52FCE00A900873C09 /* AvatarView.swift */; };
 		D2FDD6BC2FCE00A900873C09 /* EncounterViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FDD6AE2FCE00A900873C09 /* EncounterViewModel.swift */; };
@@ -83,6 +85,9 @@
 		D2B6322930D459EB00D50A7A /* SessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCoordinator.swift; sourceTree = "<group>"; };
 		D2B6322A30D459EB00D50A7A /* SupabaseAuthProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAuthProvider.swift; sourceTree = "<group>"; };
 		D2B6322B30D459EB00D50A7A /* SupabaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseConfig.swift; sourceTree = "<group>"; };
+		D2B6324530D45C4300D50A7A /* AccountAuthSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountAuthSheet.swift; sourceTree = "<group>"; };
+		D2B6324630D45C4300D50A7A /* AccountSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSectionView.swift; sourceTree = "<group>"; };
+		D2B6324A30D45C6C00D50A7A /* Body X.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Body X.entitlements"; sourceTree = "<group>"; };
 		D2FDD6A42FCE00A900873C09 /* AddEncounterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEncounterView.swift; sourceTree = "<group>"; };
 		D2FDD6A52FCE00A900873C09 /* AvatarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarView.swift; sourceTree = "<group>"; };
 		D2FDD6A62FCE00A900873C09 /* BodyXApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyXApp.swift; sourceTree = "<group>"; };
@@ -178,6 +183,7 @@
 		D28A0C772FD6D2210083171F /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				D2B6324730D45C4300D50A7A /* Account */,
 				D28A0C7B2FD6D2250083171F /* Encounters */,
 				D28A0C7C2FD6D2250083171F /* Map */,
 				D28A0C7D2FD6D2250083171F /* Profile */,
@@ -280,9 +286,19 @@
 			path = Account;
 			sourceTree = "<group>";
 		};
+		D2B6324730D45C4300D50A7A /* Account */ = {
+			isa = PBXGroup;
+			children = (
+				D2B6324530D45C4300D50A7A /* AccountAuthSheet.swift */,
+				D2B6324630D45C4300D50A7A /* AccountSectionView.swift */,
+			);
+			path = Account;
+			sourceTree = "<group>";
+		};
 		D2CAC1F72FCCE1E8007AB629 = {
 			isa = PBXGroup;
 			children = (
+				D2B6324A30D45C6C00D50A7A /* Body X.entitlements */,
 				D22F32C0307BF3E0005A0FD3 /* Body-X-Info.plist */,
 				D2FDD6B82FCE00A900873C09 /* Assets.xcassets */,
 				D2076F872FCF7DE9002CD208 /* Body X.app */,
@@ -482,6 +498,8 @@
 				D2B6322F30D459EC00D50A7A /* AuthProvider.swift in Sources */,
 				D2B6323030D459EC00D50A7A /* SupabaseConfig.swift in Sources */,
 				D2B6323130D459EC00D50A7A /* SupabaseAuthProvider.swift in Sources */,
+				D2B6324830D45C4300D50A7A /* AccountAuthSheet.swift in Sources */,
+				D2B6324930D45C4300D50A7A /* AccountSectionView.swift in Sources */,
 				D2B6323230D459EC00D50A7A /* SessionCoordinator.swift in Sources */,
 				D22F32AA307BE8BB005A0FD3 /* DataRecoveryView.swift in Sources */,
 				D2FDD6C92FCE00A900873C09 /* AddEncounterView.swift in Sources */,
@@ -741,6 +759,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = "Body X.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = D6Y36NT5K5;
@@ -782,6 +801,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = "Body X.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = D6Y36NT5K5;

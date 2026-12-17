@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import CryptoKit
 
 /// Adaptateur Supabase Auth (GoTrue) via l'API REST, sans dépendance externe.
 /// Ne manipule que l'identité : aucune donnée du journal ne passe ici.
@@ -49,6 +50,28 @@ actor SupabaseAuthProvider: AuthProvider {
     func signInWithApple(idToken: String, nonce: String) async throws -> AccountInfo {
         let session: StoredSession = try await tokenRequest(
             grant: "id_token", body: ["provider": "apple", "id_token": idToken, "nonce": nonce])
+        return try persist(session)
+    }
+
+    func signInWithOAuth(provider: String, redirectURL: URL,
+                         authenticate: @MainActor (URL) async throws -> URL) async throws -> AccountInfo {
+        let verifier = OAuthPKCE.randomVerifier()
+        var components = URLComponents(url: config.url.appendingPathComponent("/auth/v1/authorize"),
+                                       resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "provider", value: provider),
+            URLQueryItem(name: "redirect_to", value: redirectURL.absoluteString),
+            URLQueryItem(name: "code_challenge", value: OAuthPKCE.challenge(for: verifier)),
+            URLQueryItem(name: "code_challenge_method", value: "s256"),
+        ]
+        guard let authorizeURL = components?.url else { throw AccountError.unknown }
+        let callback = try await authenticate(authorizeURL)
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
+            throw AccountError.unknown
+        }
+        let session: StoredSession = try await tokenRequest(
+            grant: "pkce", body: ["auth_code": code, "code_verifier": verifier])
         return try persist(session)
     }
 
@@ -219,4 +242,27 @@ nonisolated struct KeychainAuthSessionStore: AuthSessionStore {
     }
 
     func clear() { SecItemDelete(baseQuery as CFDictionary) }
+}
+
+// MARK: - PKCE
+
+nonisolated enum OAuthPKCE {
+    static func randomVerifier() -> String {
+        var bytes = [UInt8](repeating: 0, count: 48)
+        if SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) != errSecSuccess {
+            bytes = Array((UUID().uuidString + UUID().uuidString + UUID().uuidString).utf8.prefix(48))
+        }
+        return base64URL(Data(bytes))
+    }
+
+    static func challenge(for verifier: String) -> String {
+        base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
 }

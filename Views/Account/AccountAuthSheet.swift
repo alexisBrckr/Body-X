@@ -88,6 +88,22 @@ struct AccountAuthSheet: View {
                         .signInWithAppleButtonStyle(.black)
                         .frame(height: 46)
                         .disabled(isWorking)
+
+                        Button {
+                            Task { await signInWithGoogle() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "globe")
+                                Text(L10n.text("Continuer avec Google", "Continue with Google"))
+                                    .font(.system(size: 19, weight: .medium))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundColor(.black)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black.opacity(0.35), lineWidth: 1))
+                        .disabled(isWorking)
                     }
                     .listRowBackground(Color.clear)
                 }
@@ -180,6 +196,23 @@ struct AccountAuthSheet: View {
         }
     }
 
+    private func signInWithGoogle() async {
+        errorMessage = nil
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await session.signInWithGoogle(redirectURL: GoogleWebAuth.redirectURL) { url in
+                try await GoogleWebAuth.authenticate(url)
+            }
+        } catch AccountError.cancelled {
+            // L'utilisateur a fermé la feuille : rien à afficher.
+        } catch let error as AccountError {
+            errorMessage = error.localizedMessage
+        } catch {
+            errorMessage = AccountError.unknown.localizedMessage
+        }
+    }
+
     private func handleApple(_ result: Result<ASAuthorization, Error>) async {
         errorMessage = nil
         switch result {
@@ -254,5 +287,46 @@ enum AppleNonce {
 
     static func sha256(_ input: String) -> String {
         SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// MARK: - Google (OAuth via Supabase)
+
+@MainActor
+enum GoogleWebAuth {
+    static let scheme = "bodyx"
+    static let redirectURL = URL(string: "bodyx://auth-callback")!
+
+    private final class Context: NSObject, ASWebAuthenticationPresentationContextProviding {
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive } ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            return scene?.keyWindow ?? scene?.windows.first ?? ASPresentationAnchor()
+        }
+    }
+
+    private static var context = Context()
+    private static var current: ASWebAuthenticationSession?
+
+    static func authenticate(_ url: URL) async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            let webSession = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { callback, error in
+                current = nil
+                if let callback {
+                    continuation.resume(returning: callback)
+                } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+                    continuation.resume(throwing: AccountError.cancelled)
+                } else {
+                    continuation.resume(throwing: AccountError.unknown)
+                }
+            }
+            webSession.presentationContextProvider = context
+            webSession.prefersEphemeralWebBrowserSession = false
+            current = webSession
+            if !webSession.start() {
+                current = nil
+                continuation.resume(throwing: AccountError.unknown)
+            }
+        }
     }
 }

@@ -62,6 +62,14 @@ final class SessionCoordinator: ObservableObject {
         try await finishSignIn(account, startedAt: gen)
     }
 
+    func signInWithGoogle(redirectURL: URL,
+                          authenticate: @MainActor (URL) async throws -> URL) async throws {
+        let gen = generation
+        let account = try await provider.signInWithOAuth(provider: "google", redirectURL: redirectURL,
+                                                         authenticate: authenticate)
+        try await finishSignIn(account, startedAt: gen)
+    }
+
     func sendPasswordReset(email: String) async throws {
         try await provider.sendPasswordReset(email: email)
     }
@@ -156,6 +164,8 @@ nonisolated struct UnavailableAuthProvider: AuthProvider {
     func signIn(email: String, password: String) async throws -> AccountInfo { throw AccountError.unknown }
     func createAccount(email: String, password: String) async throws -> AccountInfo { throw AccountError.unknown }
     func signInWithApple(idToken: String, nonce: String) async throws -> AccountInfo { throw AccountError.unknown }
+    func signInWithOAuth(provider: String, redirectURL: URL,
+                         authenticate: @MainActor (URL) async throws -> URL) async throws -> AccountInfo { throw AccountError.unknown }
     func sendPasswordReset(email: String) async throws { throw AccountError.unknown }
     func signOut() async throws {}
     func accountChanges() -> AsyncStream<AccountInfo?> { AsyncStream { _ in } }
