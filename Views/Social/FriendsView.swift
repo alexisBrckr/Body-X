@@ -150,6 +150,8 @@ private struct FriendsHome: View {
 
     private enum Segment: Hashable { case following, followers, requests }
 
+    @State private var moderation = ModerationState()
+
     private var requests: [FollowRelation] { social.followers.filter { $0.status == .pending } }
     private var acceptedFollowers: [FollowRelation] { social.followers.filter { $0.status == .accepted } }
 
@@ -193,6 +195,16 @@ private struct FriendsHome: View {
                     case .followers: followersList
                     case .requests: requestsList
                     }
+
+                    if !social.blocked.isEmpty {
+                        NavigationLink {
+                            BlockedAccountsView()
+                        } label: {
+                            Text(L10n.text("Comptes bloqués (\(social.blocked.count))", "Blocked accounts (\(social.blocked.count))"))
+                                .font(.footnote).foregroundColor(.secondary)
+                        }
+                        .padding(.top, 8)
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -213,6 +225,7 @@ private struct FriendsHome: View {
                 social.dismissError()
             }
         }
+        .moderationDialogs($moderation)
         .sheet(isPresented: $showSharing) { SharingSettingsView() }
         .sheet(isPresented: $showEdit) { EditProfileView() }
     }
@@ -269,6 +282,7 @@ private struct FriendsHome: View {
                         Label(relation.status == .pending ? L10n.text("Annuler la demande", "Cancel request")
                                                            : L10n.text("Ne plus suivre", "Unfollow"), systemImage: "person.fill.xmark")
                     }
+                    ModerationButtons(profile: relation.profile, state: $moderation)
                 } label: { Image(systemName: "ellipsis").foregroundColor(.secondary).frame(width: 36, height: 36) }
             }
             if relation.status == .accepted {
@@ -301,6 +315,7 @@ private struct FriendsHome: View {
                         Button(role: .destructive) { Task { await social.remove(relation.profile) } } label: {
                             Label(L10n.text("Retirer cet abonné", "Remove follower"), systemImage: "person.fill.xmark")
                         }
+                        ModerationButtons(profile: relation.profile, state: $moderation)
                     } label: { Image(systemName: "ellipsis").foregroundColor(.secondary).frame(width: 36, height: 36) }
                 }
             }
@@ -315,6 +330,9 @@ private struct FriendsHome: View {
             PersonCard(profile: relation.profile, subtitle: L10n.text("Veut te suivre", "Wants to follow you"),
                        stats: nil, showStats: false) {
                 HStack(spacing: 8) {
+                    Menu {
+                        ModerationButtons(profile: relation.profile, state: $moderation)
+                    } label: { Image(systemName: "ellipsis").foregroundColor(.secondary).frame(width: 30, height: 36) }
                     Button { Task { await social.remove(relation.profile) } } label: {
                         Image(systemName: "xmark").font(.subheadline.weight(.bold)).frame(width: 36, height: 36)
                             .background(Color.secondary.opacity(0.18), in: Circle())
@@ -617,6 +635,7 @@ private struct FriendDetailView: View {
     let profile: SocialProfile
     let stats: SharedStats?
     @State private var showUnfollow = false
+    @State private var moderation = ModerationState()
 
     private var updatedText: String? {
         guard let date = stats?.updatedAt else { return nil }
@@ -661,9 +680,11 @@ private struct FriendDetailView: View {
                     Button(role: .destructive) { showUnfollow = true } label: {
                         Label(L10n.text("Ne plus suivre", "Unfollow"), systemImage: "person.fill.xmark")
                     }
+                    ModerationButtons(profile: profile, state: $moderation)
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
+        .moderationDialogs($moderation, onBlocked: { dismiss() })
         .confirmationDialog(L10n.text("Ne plus suivre \(profile.title) ?", "Unfollow \(profile.title)?"),
                             isPresented: $showUnfollow, titleVisibility: .visible) {
             Button(L10n.text("Ne plus suivre", "Unfollow"), role: .destructive) {

@@ -116,4 +116,31 @@ nonisolated struct SupabaseSocialStore: SocialStore {
                                    body: [["user_id": id, "stats": stats.json]],
                                    prefer: "resolution=merge-duplicates,return=minimal")
     }
+
+    func block(target: UUID) async throws {
+        _ = try await rest.request("POST", "/rest/v1/rpc/block_user", body: ["target": target.uuidString.lowercased()])
+    }
+
+    func unblock(me: UUID, target: UUID) async throws {
+        _ = try await rest.request("DELETE", "/rest/v1/blocks",
+                                   query: "blocker_id=eq.\(me.uuidString.lowercased())&blocked_id=eq.\(target.uuidString.lowercased())")
+    }
+
+    func blockedIDs(me: UUID) async throws -> [UUID] {
+        try await rest.rows("GET", "/rest/v1/blocks", query: "select=blocked_id&blocker_id=eq.\(me.uuidString.lowercased())")
+            .compactMap { uuid($0["blocked_id"]) }
+    }
+
+    func report(me: UUID, target: UUID, reason: ReportReason) async throws {
+        do {
+            _ = try await rest.request("POST", "/rest/v1/reports",
+                                       body: [["reporter_id": me.uuidString.lowercased(),
+                                               "reported_id": target.uuidString.lowercased(),
+                                               "reason": reason.rawValue]],
+                                       prefer: "return=minimal")
+        } catch SyncError.server {
+            // Limite de 10 signalements par jour.
+            throw SocialError.tooManyRequests
+        }
+    }
 }

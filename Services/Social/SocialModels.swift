@@ -93,6 +93,11 @@ nonisolated enum SocialError: Error, Equatable {
     case other
 }
 
+/// Motifs de signalement (valeurs acceptées par la table `reports`).
+nonisolated enum ReportReason: String, CaseIterable, Sendable {
+    case inappropriate, harassment, impersonation, other
+}
+
 nonisolated protocol SocialStore: Sendable {
     func myProfile(userID: UUID) async throws -> SocialProfile?
     func createProfile(userID: UUID, username: String, displayName: String) async throws
@@ -104,4 +109,8 @@ nonisolated protocol SocialStore: Sendable {
     func removeRelation(me: UUID, other: UUID) async throws
     func stats(of userIDs: [UUID]) async throws -> [UUID: SharedStats]
     func publish(_ stats: SharedStats?, userID: UUID) async throws
+    func block(target: UUID) async throws
+    func unblock(me: UUID, target: UUID) async throws
+    func blockedIDs(me: UUID) async throws -> [UUID]
+    func report(me: UUID, target: UUID, reason: ReportReason) async throws
 }

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		94F349B754F557E6C528B609 /* ModerationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 464718571E2B45F4698F557D /* ModerationViews.swift */; };
 		20D905174DA49E26CB0917DC /* NoteAIExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D5F2CEECD6C406C6C23BC1E /* NoteAIExtractor.swift */; };
 		5859E9DC038CABFA28B58321 /* NoteImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98EE9A3524EE3A329D09A46F /* NoteImportView.swift */; };
 		8862688CD36C401895D0115A /* ProfilePhotoControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */; };
@@ -79,6 +80,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		464718571E2B45F4698F557D /* ModerationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModerationViews.swift; sourceTree = "<group>"; };
 		4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePhotoControl.swift; sourceTree = "<group>"; };
 		4D5F2CEECD6C406C6C23BC1E /* NoteAIExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteAIExtractor.swift; sourceTree = "<group>"; };
 		9380A09343FF4926B27A2928 /* AvatarCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarCodec.swift; sourceTree = "<group>"; };
@@ -358,6 +360,7 @@
 			isa = PBXGroup;
 			children = (
 				D2B6336530D45C4300D50A7A /* FriendsView.swift */,
+				464718571E2B45F4698F557D /* ModerationViews.swift */,
 				9380A09343FF4926B27A2928 /* AvatarCodec.swift */,
 				4B0ED973A5014EF4BE133F5D /* ProfilePhotoControl.swift */,
 			);
@@ -581,6 +584,7 @@
 				D2B6336330D45C4300D50A7B /* SupabaseSocialStore.swift in Sources */,
 				D2B6336430D45C4300D50A7B /* SocialCoordinator.swift in Sources */,
 				D2B6336530D45C4300D50A7B /* FriendsView.swift in Sources */,
+				94F349B754F557E6C528B609 /* ModerationViews.swift in Sources */,
 				D1AF0EA63FA74161B2DC5210 /* AvatarCodec.swift in Sources */,
 				8862688CD36C401895D0115A /* ProfilePhotoControl.swift in Sources */,
 				D2B6324930D45C4300D50A7A /* AccountSectionView.swift in Sources */,

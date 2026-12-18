@@ -11,6 +11,7 @@ final class SocialCoordinator: ObservableObject {
     @Published private(set) var followers: [FollowRelation] = []
     @Published private(set) var results: [SocialProfile] = []
     @Published private(set) var friendStats: [UUID: SharedStats] = [:]
+    @Published private(set) var blocked: [SocialProfile] = []
     @Published private(set) var isBusy = false
     @Published private(set) var isSearching = false
     private var searchTask: Task<Void, Never>?
@@ -55,7 +56,7 @@ final class SocialCoordinator: ObservableObject {
     private func sessionChanged(_ state: SessionState) {
         guard case .signedIn(let account) = state, let id = UUID(uuidString: account.uid) else {
             me = nil; store = nil; profile = nil; isLoaded = false
-            following = []; followers = []; results = []; friendStats = [:]
+            following = []; followers = []; blocked = []; results = []; friendStats = [:]
             loadFailed = false; errorMessage = nil
             return
         }
@@ -77,6 +78,8 @@ final class SocialCoordinator: ObservableObject {
                 self.following = rel.following
                 self.followers = rel.followers
                 self.notifyAboutChanges(rel.followers, rel.following)
+                // Tolérant : si la liste des blocages est indisponible, le reste de l'écran continue de fonctionner.
+                if let ids = try? await store.blockedIDs(me: me) { self.blocked = self.blockedProfiles(ids) }
                 let accepted = rel.following.filter { $0.status == .accepted }.map(\.profile.userID)
                 self.friendStats = try await store.stats(of: accepted)
             }
@@ -193,6 +196,50 @@ final class SocialCoordinator: ObservableObject {
         await refresh()
     }
 
+    // MARK: Bloquer et signaler
+
+    private let blockedNamesKey = "social.blockedNames"
+
+    /// Le serveur ne rend plus le profil d'une personne bloquée : on garde son nom localement pour la liste « Comptes bloqués ».
+    private func rememberBlocked(_ profile: SocialProfile) {
+        var names = defaults.dictionary(forKey: blockedNamesKey) as? [String: [String]] ?? [:]
+        names[profile.userID.uuidString] = [profile.username, profile.displayName]
+        defaults.set(names, forKey: blockedNamesKey)
+    }
+
+    private func blockedProfiles(_ ids: [UUID]) -> [SocialProfile] {
+        let names = defaults.dictionary(forKey: blockedNamesKey) as? [String: [String]] ?? [:]
+        return ids.map { id in
+            if let value = names[id.uuidString], value.count == 2 {
+                return SocialProfile(userID: id, username: value[0], displayName: value[1])
+            }
+            return SocialProfile(userID: id, username: "", displayName: L10n.text("Compte bloqué", "Blocked account"))
+        }
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
+    /// Bloque : coupe toute relation dans les deux sens ; la personne n'est pas prévenue.
+    func block(_ target: SocialProfile) async {
+        guard let store, let me, target.userID != me else { return }
+        if await run({ try await store.block(target: target.userID) }) {
+            rememberBlocked(target)
+            results.removeAll { $0.userID == target.userID }
+        }
+        await refresh()
+    }
+
+    func unblock(_ target: SocialProfile) async {
+        guard let store, let me else { return }
+        await run { try await store.unblock(me: me, target: target.userID) }
+        await refresh()
+    }
+
+    /// Envoie un signalement ; renvoie `true` s'il a bien été enregistré.
+    func report(_ target: SocialProfile, reason: ReportReason) async -> Bool {
+        guard let store, let me, target.userID != me else { return false }
+        return await run { try await store.report(me: me, target: target.userID, reason: reason) }
+    }
+
     /// Se désabonner, refuser une demande ou retirer un abonné.
     func remove(_ other: SocialProfile) async {
         guard let store, let me else { return }
@@ -276,11 +323,12 @@ final class SocialCoordinator: ObservableObject {
         try? await store.publish(stats, userID: me)
     }
 
-    private func run(_ operation: @escaping () async throws -> Void) async {
+    @discardableResult
+    private func run(_ operation: @escaping () async throws -> Void) async -> Bool {
         isBusy = true
         errorMessage = nil
         defer { isBusy = false }
-        do { try await operation() }
+        do { try await operation(); return true }
         catch SocialError.usernameTaken {
             errorMessage = L10n.text("Ce pseudo est déjà pris.", "That username is taken.")
         } catch SocialError.usernameInvalid {
@@ -296,6 +344,7 @@ final class SocialCoordinator: ObservableObject {
         } catch {
             errorMessage = L10n.text("Connexion impossible. Réessaie plus tard.", "Could not connect. Try again later.")
         }
+        return false
     }
 }
 
