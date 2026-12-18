@@ -30,8 +30,8 @@ struct StatsView: View {
 
     private func displayedRatingValues(for distribution: [Double: Int]) -> [Double] {
         RatingScale.descendingValues.filter { value in
-            if value.truncatingRemainder(dividingBy: 1) == 0 {
-                return value >= 1
+            if value.truncatingRemainder(dividingBy: 0.5) == 0 {
+                return value >= 0.5
             }
 
             return (distribution[value] ?? 0) > 0
@@ -46,8 +46,32 @@ struct StatsView: View {
         vm.monthlySeries(type: mode == .global ? nil : selectedType)
     }
 
+    /// Remonte jusqu'à la toute première rencontre (au moins 12 semaines, au plus 10 ans).
+    private var activityWeeks: Int {
+        guard let oldest = vm.encounters.map(\.date).min() else { return 12 }
+        let weeks = Calendar.current.dateComponents([.weekOfYear], from: oldest, to: Date()).weekOfYear ?? 0
+        return min(max(12, weeks + 2), 520)
+    }
+
+    private var heatmapEncounters: [Encounter] {
+        let type = mode == .global ? nil : selectedType
+        guard let type else { return vm.encounters }
+        return vm.encounters.filter { $0.hasType(type) }
+    }
+
     private var dailyActivityPoints: [EncounterViewModel.DailyActivityPoint] {
-        vm.dailyActivity(lastWeeks: 12, type: mode == .global ? nil : selectedType)
+        vm.dailyActivity(lastWeeks: activityWeeks, type: mode == .global ? nil : selectedType)
+    }
+
+    private var insights: StatsInsights {
+        StatsInsights(encounters: heatmapEncounters)
+    }
+
+    private func shortMonthName(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
+        formatter.setLocalizedDateFormatFromTemplate("MMM yy")
+        return formatter.string(from: date).capitalized
     }
 
     private var uniquePeopleLabel: String {
@@ -64,9 +88,9 @@ struct StatsView: View {
                             .foregroundColor(.secondary)
                         
                         HStack(spacing: 10) {
-                            KPICard(icon: EncounterType.body.icon, color: .themeAccent, value: "\(vm.bodyCount)", label: "Body")
-                            KPICard(icon: EncounterType.preli.icon, color: .themePink, value: "\(vm.preliCount)", label: "Preli")
-                            KPICard(icon: EncounterType.kiss.icon, color: .blue, value: "\(vm.kissCount)", label: "Kiss")
+                            KPICard(icon: EncounterType.body.icon, color: .themeAccent, value: "\(vm.bodyCount)", label: "Body", emoji: EncounterType.body.emoji)
+                            KPICard(icon: EncounterType.preli.icon, color: .themePink, value: "\(vm.preliCount)", label: "Preli", emoji: EncounterType.preli.emoji)
+                            KPICard(icon: EncounterType.kiss.icon, color: .blue, value: "\(vm.kissCount)", label: "Kiss", emoji: EncounterType.kiss.emoji)
                         }
                         
                         Picker(L10n.text("Mode", "Mode"), selection: $mode) {
@@ -79,7 +103,7 @@ struct StatsView: View {
                         if mode == .custom {
                             Picker(L10n.text("Catégorie", "Category"), selection: $selectedType) {
                                 ForEach(EncounterType.allCases, id: \.self) { type in
-                                    Label(type.localizedName, systemImage: type.icon).tag(type)
+                                    Text("\(type.emoji) \(type.localizedName)").tag(type)
                                 }
                             }
                             .pickerStyle(.segmented)
@@ -95,7 +119,8 @@ struct StatsView: View {
                             color: .themeAccent,
                             value: mode == .global ? "\(vm.uniquePeopleCount)" : "\(vm.count(for: selectedType))",
                             label: mode == .global ? "Total" : selectedType.localizedName,
-                            detail: mode == .global ? nil : uniquePeopleLabel
+                            detail: mode == .global ? nil : uniquePeopleLabel,
+                            emoji: mode == .global ? nil : selectedType.emoji
                         )
                         KPICard(icon: "calendar", color: .blue, value: mode == .global ? "\(vm.thisYearCount)" : "\(vm.thisYearCount(for: selectedType))", label: L10n.text("Cette année", "This year"))
                         KPICard(icon: "star.fill", color: .yellow, value: averageRatingValue, label: L10n.text("Note moy.", "Avg. rating"))
@@ -105,6 +130,41 @@ struct StatsView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 }
+                // MARK: - Insights
+                Section(header: Text(L10n.text("En un coup d'œil", "At a glance"))) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                        InsightTile(icon: "clock.fill", color: .themeAccent,
+                                    value: insights.daysSinceLast.map { $0 == 0 ? L10n.text("Aujourd'hui", "Today") : "\($0) j" } ?? "—",
+                                    label: L10n.text("Dernière", "Last"))
+                        InsightTile(icon: "calendar", color: .blue,
+                                    value: "\(insights.thisMonthCount)",
+                                    label: L10n.text("Ce mois-ci", "This month"))
+                        InsightTile(icon: "chart.line.uptrend.xyaxis", color: .green,
+                                    value: insights.perMonth.map { String(format: "%.1f", $0) } ?? "—",
+                                    label: L10n.text("Moy. par mois", "Avg. per month"))
+                        InsightTile(icon: "trophy.fill", color: .orange,
+                                    value: insights.bestMonth.map { "\($0.count)" } ?? "—",
+                                    label: L10n.text("Meilleur mois", "Best month"),
+                                    detail: insights.bestMonth.map { shortMonthName($0.date) } ?? " ")
+                        InsightTile(icon: "pause.circle.fill", color: .gray,
+                                    value: insights.longestGapDays.map { "\($0) j" } ?? "—",
+                                    label: L10n.text("Plus longue pause", "Longest break"))
+                        InsightTile(icon: "arrow.triangle.2.circlepath", color: .themePink,
+                                    value: "\(insights.repeatPeople)",
+                                    label: L10n.text("Personnes revues", "Seen again"),
+                                    detail: " ")
+                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+
+                // MARK: - Weekdays
+                Section(header: Text(L10n.text("Jours de la semaine", "Days of the week"))) {
+                    WeekdayBarsView(counts: insights.weekdayCounts)
+                        .padding(.vertical, 6)
+                }
+
                 // MARK: - Monthly trend
                 Section(header: Text(L10n.text("Évolution", "Trend"))) {
                     MonthlyEvolutionChartView(points: monthlyPoints, visibleTypes: visibleTypes)
@@ -113,7 +173,7 @@ struct StatsView: View {
 
                 // MARK: - Activity heatmap
                 Section(header: Text(L10n.text("Activité", "Activity"))) {
-                    ActivityHeatmapView(points: dailyActivityPoints)
+                    ActivityHeatmapView(points: dailyActivityPoints, encounters: heatmapEncounters)
                         .padding(.vertical, 6)
                 }
 
@@ -125,7 +185,7 @@ struct StatsView: View {
                             let count = distribution[star] ?? 0
                             let max   = distribution.values.max() ?? 1
                             HStack(spacing: 10) {
-                                Text("\(RatingScale.formatted(star))★")
+                                Text("\(RatingScale.formatted(star))")
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundColor(.secondary)
                                     .frame(width: 42, alignment: .leading)
@@ -149,6 +209,26 @@ struct StatsView: View {
                         }
                     }
                     .padding(.vertical, 6)
+                }
+
+                // MARK: - Top cities
+                if !privacyMode, !insights.topCities.isEmpty {
+                    Section(header: Text(L10n.text("Villes les plus fréquentes", "Top cities"))) {
+                        ForEach(Array(insights.topCities.enumerated()), id: \.offset) { index, item in
+                            HStack {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                                    .foregroundColor(.themeAccent)
+                                    .frame(width: 28)
+                                Text(item.city)
+                                    .font(.system(size: 15))
+                                Spacer()
+                                Text("\(item.count)")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
                 }
 
                 // MARK: - Context breakdown

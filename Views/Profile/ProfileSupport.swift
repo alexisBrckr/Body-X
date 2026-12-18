@@ -92,42 +92,61 @@ struct PrivacyPolicyView: View {
 
             Section(L10n.text("2. Données enregistrées", "2. Data saved in the app")) {
                 PrivacyPolicyText(L10n.text(
-                    "Les informations que vous saisissez dans BodyX, notamment les noms, surnoms, notes, dates, photos et autres informations personnelles que vous choisissez d’enregistrer, sont stockées exclusivement sur votre appareil.",
-                    "The information you enter in BodyX, including names, nicknames, notes, dates, photos, and other personal information you choose to save, is stored exclusively on your device."
+                    "Les informations que vous saisissez dans BodyX (noms, surnoms, notes, dates, lieux, photos et autres informations personnelles) sont stockées sur votre appareil, chiffrées.",
+                    "The information you enter in BodyX (names, nicknames, ratings, dates, places, photos and other personal information) is stored on your device, encrypted."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "BodyX ne transmet pas ces informations à nos serveurs.",
-                    "BodyX does not send this information to our servers."
+                    "Sans compte, ces informations ne quittent jamais votre appareil et nous n’y avons aucun accès.",
+                    "Without an account, this information never leaves your device and we have no access to it."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "Nous n’avons aucun accès à vos données personnelles ou à votre contenu.",
-                    "We do not have access to your personal data or your content."
-                ))
-                PrivacyPolicyText(L10n.text(
-                    "Nous ne pouvons pas consulter, récupérer, analyser ou partager les informations que vous enregistrez dans l’application.",
-                    "We cannot view, retrieve, analyze, or share the information you save in the app."
+                    "Nous ne pouvons pas consulter, analyser ou partager le contenu de votre journal.",
+                    "We cannot view, analyze or share the content of your journal."
                 ))
             }
 
-            Section(L10n.text("3. Aucun compte requis", "3. No account required")) {
+            Section(L10n.text("3. Compte facultatif et synchronisation", "3. Optional account and sync")) {
                 PrivacyPolicyText(L10n.text(
-                    "BodyX fonctionne sans compte, sans inscription et sans connexion Internet. Aucune adresse e-mail, aucun mot de passe et aucun identifiant n’est demandé ni collecté.",
-                    "BodyX works without an account, sign-up, or Internet connection. No email address, password, or identifier is requested or collected."
+                    "Un compte est facultatif. Vous pouvez en créer un avec Apple, Google ou une adresse e-mail pour synchroniser votre journal entre vos appareils et utiliser la section Amis.",
+                    "An account is optional. You can create one with Apple, Google or an email address to sync your journal across your devices and use the Friends section."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "L’accès à l’application est protégé uniquement par le code Body X, Face ID ou Touch ID, que vous configurez sur votre appareil.",
-                    "Access to the app is protected only by the Body X code, Face ID, or Touch ID that you set up on your device."
+                    "Lorsque la synchronisation est activée, votre journal est chiffré sur votre appareil avant d’être envoyé. La clé de chiffrement reste dans le trousseau iCloud de vos appareils et n’est jamais transmise à nos serveurs : nous ne pouvons pas lire votre journal. Si vous perdez à la fois vos appareils et votre code de récupération, vos données ne peuvent pas être récupérées.",
+                    "When sync is on, your journal is encrypted on your device before it is sent. The encryption key stays in your devices’ iCloud Keychain and is never sent to our servers: we cannot read your journal. If you lose both your devices and your recovery code, your data cannot be recovered."
+                ))
+                PrivacyPolicyText(L10n.text(
+                    "Pour fournir ce service, nous traitons : votre identifiant de compte et votre adresse e-mail (fournie par Apple, Google ou saisie par vous), ainsi que votre journal sous forme chiffrée. Ces données sont hébergées par Supabase, dans l’Union européenne (Paris).",
+                    "To provide this service, we process: your account identifier and email address (provided by Apple, Google or entered by you), and your journal in encrypted form. This data is hosted by Supabase, in the European Union (Paris)."
+                ))
+                PrivacyPolicyText(L10n.text(
+                    "Vous pouvez à tout moment vous déconnecter (votre journal reste sur l’appareil) ou supprimer votre compte et toutes les données associées depuis Profil > Compte.",
+                    "You can sign out at any time (your journal stays on the device) or delete your account and all associated data from Profile > Account."
                 ))
             }
 
-            Section(L10n.text("4. Stockage local des données", "4. Local data storage")) {
+            Section(L10n.text("4. Amis et statistiques partagées", "4. Friends and shared statistics")) {
                 PrivacyPolicyText(L10n.text(
-                    "Les rencontres, personnes, notes, photos privées, statistiques et positions enregistrées dans BodyX sont conservées localement sur votre appareil.",
-                    "Encounters, people, notes, private photos, statistics, and locations saved in BodyX are kept locally on your device."
+                    "Pour utiliser la section Amis, vous créez un profil avec un pseudo, un nom affiché et, si vous le souhaitez, une photo. Ces informations sont visibles par les personnes qui vous trouvent par la recherche ou qui vous envoient une demande.",
+                    "To use the Friends section, you create a profile with a username, a display name and, if you wish, a photo. This information is visible to people who find you through search or send you a request."
+                ))
+                PrivacyPolicyText(L10n.text(
+                    "Vous choisissez les statistiques agrégées (par exemple un nombre total ou une note moyenne) que vous partagez. Elles ne sont visibles que par les personnes que vous avez acceptées. Aucun prénom, lieu, date ni détail de rencontre n’est jamais partagé.",
+                    "You choose which aggregate statistics (for example a total count or an average rating) you share. They are only visible to people you have accepted. No first name, place, date or encounter detail is ever shared."
+                ))
+                PrivacyPolicyText(L10n.text(
+                    "Vous pouvez refuser une demande, retirer un abonné, arrêter de partager une statistique ou supprimer votre compte à tout moment.",
+                    "You can decline a request, remove a follower, stop sharing a statistic or delete your account at any time."
                 ))
             }
 
-            Section(L10n.text("5. Exportation de données", "5. Data export")) {
+            Section(L10n.text("5. Stockage local des données", "5. Local data storage")) {
+                PrivacyPolicyText(L10n.text(
+                    "Les rencontres, personnes, notes, photos privées, statistiques et positions enregistrées dans BodyX sont conservées sur votre appareil, dans un stockage chiffré protégé par le verrouillage de l’appareil.",
+                    "Encounters, people, ratings, private photos, statistics and locations saved in BodyX are kept on your device, in encrypted storage protected by the device lock."
+                ))
+            }
+
+            Section(L10n.text("6. Exportation de données", "6. Data export")) {
                 PrivacyPolicyText(L10n.text(
                     "BodyX permet aux utilisateurs d’exporter certaines informations sous forme de document de sauvegarde.",
                     "BodyX allows users to export certain information as a backup document."
@@ -146,7 +165,7 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("6. Accès aux fonctionnalités de l’appareil", "6. Access to device features")) {
+            Section(L10n.text("7. Accès aux fonctionnalités de l’appareil", "7. Access to device features")) {
                 PrivacyPolicyText(L10n.text(
                     "Selon les fonctionnalités utilisées, BodyX peut demander les autorisations suivantes :",
                     "Depending on the features used, BodyX may request the following permissions:"
@@ -160,6 +179,14 @@ struct PrivacyPolicyView: View {
                     "Photo library: lets you select photos already stored on your device."
                 ))
                 PrivacyPolicyText(L10n.text(
+                    "Notifications : vous préviennent d’une demande d’abonnement ou de son acceptation, sans afficher de nom.",
+                    "Notifications: let you know about a follow request or its acceptance, without showing any name."
+                ))
+                PrivacyPolicyText(L10n.text(
+                    "Recherche de lieux : lorsque vous saisissez une adresse ou une ville, le texte saisi est envoyé au service Plans d’Apple pour proposer des résultats.",
+                    "Place search: when you enter an address or city, the text you type is sent to Apple Maps to suggest results."
+                ))
+                PrivacyPolicyText(L10n.text(
                     "Face ID / Touch ID : permet de sécuriser l’accès à l’application et de protéger vos données contre les accès non autorisés.",
                     "Face ID / Touch ID: helps secure access to the app and protect your data from unauthorized access."
                 ))
@@ -169,14 +196,14 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("7. Sécurité", "7. Security")) {
+            Section(L10n.text("8. Sécurité", "8. Security")) {
                 PrivacyPolicyText(L10n.text(
                     "La protection de votre vie privée constitue l’une des priorités de BodyX.",
                     "Protecting your privacy is one of BodyX’s priorities."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "Le journal reste chiffré sur l’appareil et n’est envoyé nulle part.",
-                    "The journal remains encrypted on your device and is not sent anywhere."
+                    "Le journal est chiffré sur l’appareil. S’il est synchronisé, il n’est envoyé que sous forme chiffrée, avec une clé que nous ne détenons pas.",
+                    "The journal is encrypted on your device. If synced, it is only sent in encrypted form, with a key we do not hold."
                 ))
                 PrivacyPolicyText(L10n.text(
                     "BodyX permet de protéger l’accès à vos informations grâce à un code PIN personnel défini par l’utilisateur ainsi qu’aux mécanismes biométriques pris en charge par votre appareil, tels que Face ID ou Touch ID.",
@@ -188,7 +215,7 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("8. Publicité", "8. Advertising")) {
+            Section(L10n.text("9. Publicité", "9. Advertising")) {
                 PrivacyPolicyText(L10n.text(
                     "À ce jour, BodyX n’affiche aucune publicité.",
                     "At this time, BodyX does not display any advertising."
@@ -199,7 +226,7 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("9. Protection des mineurs", "9. Protection of minors")) {
+            Section(L10n.text("10. Protection des mineurs", "10. Protection of minors")) {
                 PrivacyPolicyText(L10n.text(
                     "BodyX est destiné aux personnes âgées d’au moins 16 ans.",
                     "BodyX is intended for people who are at least 16 years old."
@@ -214,7 +241,7 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("10. Vos droits", "10. Your rights")) {
+            Section(L10n.text("11. Vos droits", "11. Your rights")) {
                 PrivacyPolicyText(L10n.text(
                     "Conformément aux lois applicables en matière de protection des données, vous disposez notamment des droits suivants :",
                     "Under applicable data protection laws, you may have the following rights:"
@@ -226,12 +253,12 @@ struct PrivacyPolicyView: View {
                 PrivacyPolicyText(L10n.text("Droit d’opposition ;", "Right to object;"))
                 PrivacyPolicyText(L10n.text("Droit à la portabilité.", "Right to portability."))
                 PrivacyPolicyText(L10n.text(
-                    "Étant donné que les données sont stockées uniquement sur votre appareil et ne sont pas accessibles par BodyX, la plupart de ces droits peuvent être exercés directement par vous depuis l’application ou en supprimant vos données localement.",
-                    "Because the data is stored only on your device and is not accessible by BodyX, most of these rights can be exercised directly by you in the app or by deleting your local data."
+                    "Votre journal est stocké sur votre appareil et, si vous synchronisez, sous forme chiffrée que nous ne pouvons pas lire. La plupart de ces droits peuvent être exercés directement dans l’application : export de vos données, modification, suppression d’une entrée, suppression de votre compte. Pour toute autre demande, contactez-nous.",
+                    "Your journal is stored on your device and, if you sync, in encrypted form that we cannot read. Most of these rights can be exercised directly in the app: exporting your data, editing, deleting an entry, deleting your account. For any other request, contact us."
                 ))
             }
 
-            Section(L10n.text("11. Modifications de cette politique", "11. Changes to this policy")) {
+            Section(L10n.text("12. Modifications de cette politique", "12. Changes to this policy")) {
                 PrivacyPolicyText(L10n.text(
                     "Nous pouvons modifier cette politique de confidentialité afin de refléter l’évolution de l’application ou des exigences légales.",
                     "We may update this privacy policy to reflect changes to the app or legal requirements."
@@ -242,7 +269,7 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("12. Nous contacter", "12. Contact us")) {
+            Section(L10n.text("13. Nous contacter", "13. Contact us")) {
                 PrivacyPolicyText(L10n.text(
                     "Pour toute question concernant cette politique de confidentialité ou l’application BodyX, vous pouvez nous contacter :",
                     "For any question about this privacy policy or the BodyX app, you can contact us:"
@@ -273,13 +300,28 @@ private struct PrivacyPolicyText: View {
 }
 
 struct ActivityShareSheet: UIViewControllerRepresentable {
-    let activityItems: [URL]
+    let activityItems: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(
-            activityItems: activityItems.map { $0 as Any },
+        let controller = UIActivityViewController(
+            activityItems: activityItems,
             applicationActivities: nil
         )
+        // L'export est en clair : on le supprime dès que le partage est terminé ou annulé.
+        let urls = activityItems.compactMap { $0 as? URL }
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            urls.forEach { try? FileManager.default.removeItem(at: $0) }
+        }
+        return controller
+    }
+
+    /// Supprime d'éventuels exports restés dans le dossier temporaire (app fermée pendant le partage).
+    static func purgeStaleExports() {
+        let dir = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("BodyX-Backup-") || file.lastPathComponent.hasPrefix("BodyX-Note-") {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

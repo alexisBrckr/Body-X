@@ -10,6 +10,8 @@ struct AddEncounterView: View {
 
     // Edit mode
     var editingEncounter: Encounter?
+    /// Lieu pré-rempli (ajout depuis la carte) : ville, adresse et coordonnées sont repris tels quels.
+    var prefilledLocation: Encounter?
 
     // Form fields
     @State private var firstName: String = ""
@@ -21,6 +23,9 @@ struct AddEncounterView: View {
     @State private var city: String = ""
     @State private var precisePlace: String = ""
     @State private var rating: Double = 0
+    @State private var criteriaScores: [String: Double] = [:]
+    @AppStorage(RatingCriterion.storageKey) private var ratingCriteriaRaw: String = ""
+    @AppStorage(RatingCriterion.autoOverallKey) private var autoOverall = false
     @State private var outcome: EncounterOutcome? = nil
     @State private var wouldMeetAgain: Bool = false
     @State private var note: String = ""
@@ -39,6 +44,8 @@ struct AddEncounterView: View {
     @StateObject private var addressAutocomplete = AddressAutocompleteService()
     @FocusState private var focusedField: FocusedField?
     @State private var isApplyingAddressSuggestion = false
+    @State private var showPinPicker = false
+    @State private var isResolvingLocation = false
 
     @State private var showValidation = false
     private var isEditing: Bool { editingEncounter != nil }
@@ -121,16 +128,6 @@ struct AddEncounterView: View {
         )
     }
 
-    private var locationSummaryText: String {
-        let place = precisePlace.trimmingCharacters(in: .whitespacesAndNewlines)
-        let town = city.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if !place.isEmpty && !town.isEmpty {
-            return "\(place) · \(town)"
-        }
-        return place.isEmpty ? town : place
-    }
-    
     var body: some View {
         NavigationStack {
             Form {
@@ -154,7 +151,7 @@ struct AddEncounterView: View {
                             }
                             .buttonStyle(.plain)
                             
-                            Text(L10n.text("Touchez l’avatar pour ajouter une photo", "Tap the avatar to add a photo"))
+                            Text(L10n.text("Ajouter une photo", "Add a photo"))
                                 .font(.system(size: 12))
                                 .foregroundColor(.secondary)
                             if !firstName.isEmpty {
@@ -242,84 +239,6 @@ struct AddEncounterView: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle(isOn: $pinOnMap) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.text("Afficher sur la map", "Show on map"))
-                                    .font(.system(size: 15))
-                                Text(L10n.text("Utilise la ville et l’adresse ci-dessous.", "Uses the city and address below."))
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .tint(.themeAccent)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            TextField(L10n.text("Ville", "City"), text: cityBinding)
-                            TextField(L10n.text("Adresse précise", "Precise address"), text: addressBinding)
-                                .focused($focusedField, equals: .address)
-                                .onChange(of: precisePlace) { _, newValue in
-                                    guard !isApplyingAddressSuggestion else { return }
-                                    addressAutocomplete.updateQuery(newValue, cityHint: city)
-                                }
-                                .onChange(of: city) { _, newValue in
-                                    guard !isApplyingAddressSuggestion else { return }
-                                    addressAutocomplete.updateQuery(precisePlace, cityHint: newValue)
-                                }
-                        }
-
-                        if !locationSummaryText.isEmpty {
-                            Label(locationSummaryText, systemImage: pinOnMap ? "mappin.and.ellipse" : "location")
-                                .font(.footnote)
-                                .foregroundColor(.secondary)
-                                .lineLimit(2)
-                        }
-                    }
-
-                    if !addressAutocomplete.suggestions.isEmpty && !precisePlace.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L10n.text("Suggestions", "Suggestions"))
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundColor(.secondary)
-
-                            ForEach(Array(addressAutocomplete.suggestions.prefix(5))) { suggestion in
-                                Button {
-                                    applyAddressSuggestion(suggestion)
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: "mappin.circle.fill")
-                                            .font(.system(size: 18))
-                                            .foregroundColor(.themeAccent)
-                                            .frame(width: 24)
-
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(suggestion.title)
-                                                .font(.system(size: 14, weight: .semibold))
-                                                .foregroundColor(.primary)
-                                                .lineLimit(1)
-                                            if !suggestion.subtitle.isEmpty {
-                                                Text(suggestion.subtitle)
-                                                    .font(.system(size: 12))
-                                                    .foregroundColor(.secondary)
-                                                    .lineLimit(1)
-                                            }
-                                        }
-
-                                        Spacer()
-
-                                        Text(L10n.text("Utiliser", "Use"))
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundColor(.themeAccent)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 8)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    
                     Picker(L10n.text("Contexte", "Context"), selection: $context) {
                         Text(L10n.text("Non précisé", "Not specified")).tag(Optional<EncounterContext>.none)
                         ForEach(EncounterContext.allCases, id: \.self) { c in
@@ -328,18 +247,117 @@ struct AddEncounterView: View {
                     }
                 }
 
-                // MARK: Note
-                Section(header: Text(L10n.text("Note globale", "Overall rating"))) {
-                    HStack {
-                        StarPickerView(rating: $rating)
-                        Spacer()
-                        if rating > 0 {
-                            Text("\(RatingScale.formatted(rating)) / 5")
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
-                        }
+                // MARK: Lieu
+                Section {
+                    Toggle(isOn: $pinOnMap) {
+                        Text(L10n.text("Afficher sur la map", "Show on map"))
+                    }
+                    .tint(.themeAccent)
+
+                    HStack(spacing: 12) {
+                        Image(systemName: "building.2.fill")
+                            .foregroundColor(.themeAccent)
+                            .frame(width: 22)
+                        TextField(L10n.text("Ville", "City"), text: cityBinding)
+                            .textContentType(.addressCity)
+                            .onChange(of: city) { _, newValue in
+                                guard !isApplyingAddressSuggestion else { return }
+                                addressAutocomplete.updateQuery(precisePlace, cityHint: newValue)
+                            }
                     }
                     .padding(.vertical, 4)
+
+                    HStack(spacing: 12) {
+                        Image(systemName: "signpost.right.fill")
+                            .foregroundColor(.themeAccent)
+                            .frame(width: 22)
+                        TextField(L10n.text("Adresse, bar, lieu…", "Address, bar, place…"), text: addressBinding)
+                            .focused($focusedField, equals: .address)
+                            .textContentType(.fullStreetAddress)
+                            .onChange(of: precisePlace) { _, newValue in
+                                guard !isApplyingAddressSuggestion else { return }
+                                addressAutocomplete.updateQuery(newValue, cityHint: city)
+                            }
+                    }
+                    .padding(.vertical, 4)
+
+                    if !addressAutocomplete.suggestions.isEmpty && !precisePlace.isEmpty {
+                        ForEach(Array(addressAutocomplete.suggestions.prefix(5))) { suggestion in
+                            Button {
+                                applyAddressSuggestion(suggestion)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "mappin.circle.fill")
+                                        .font(.system(size: 20))
+                                        .foregroundColor(.themeAccent)
+                                        .frame(width: 22)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(suggestion.title)
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundColor(.primary)
+                                            .lineLimit(1)
+                                        if !suggestion.subtitle.isEmpty {
+                                            Text(suggestion.subtitle)
+                                                .font(.system(size: 12))
+                                                .foregroundColor(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if isResolvingLocation {
+                        Label(L10n.text("Recherche de la position…", "Finding the position…"), systemImage: "location.magnifyingglass")
+                            .font(.footnote).foregroundColor(.secondary)
+                    } else if selectedLatitude != nil {
+                        Label(L10n.text("Position enregistrée", "Position saved"), systemImage: "checkmark.circle.fill")
+                            .font(.footnote).foregroundColor(.green)
+                    } else if pinOnMap && !(precisePlace.isEmpty && city.isEmpty) && addressAutocomplete.suggestions.isEmpty {
+                        Label(L10n.text("Adresse introuvable : place le point.", "Address not found: place the pin."),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundColor(.orange)
+                    }
+
+                    Button {
+                        showPinPicker = true
+                    } label: {
+                        Label(selectedLatitude == nil ? L10n.text("Placer sur la carte", "Place on map")
+                                                      : L10n.text("Modifier le point sur la carte", "Adjust pin on map"),
+                              systemImage: "mappin.and.ellipse")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.themeAccent)
+                } header: {
+                    Text(L10n.text("Lieu", "Place"))
+                }
+
+                // MARK: Note
+                Section {
+                    ForEach(RatingCriterion.enabled(ratingCriteriaRaw).filter { !(autoOverall && $0 == .overall) }) { criterion in
+                        CriterionSliderRow(criterion: criterion, value: Binding(
+                            get: { criteriaScores[criterion.rawValue] ?? 0 },
+                            set: { criteriaScores[criterion.rawValue] = $0 > 0 ? $0 : nil }
+                        ))
+                    }
+                } header: {
+                    HStack {
+                        Text(L10n.text("Notes", "Ratings"))
+                        Spacer()
+                        let total = ratingFromScores()
+                        if total > 0 {
+                            Text("\(RatingScale.formatted(total)) / 10")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.themeAccent)
+                        }
+                    }
                 }
 
                 // MARK: Critères
@@ -390,6 +408,29 @@ struct AddEncounterView: View {
                 }
             }
             .onAppear { prefillIfEditing() }
+            .sheet(isPresented: $showPinPicker) {
+                MapPinPickerView(
+                    initial: selectedLatitude.flatMap { lat in selectedLongitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } },
+                    startQuery: [precisePlace, city].filter { !$0.isEmpty }.joined(separator: ", ")
+                ) { coordinate in
+                    isApplyingAddressSuggestion = true
+                    selectedLatitude = coordinate.latitude
+                    selectedLongitude = coordinate.longitude
+                    pinOnMap = true
+                    Task { @MainActor in
+                        if let place = await PlaceResolver.reverse(coordinate) {
+                            if city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let town = place.city {
+                                city = InputSanitizer.cleanSingleLine(town, maxLength: 80)
+                            }
+                            if precisePlace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let street = place.street {
+                                precisePlace = InputSanitizer.cleanSingleLine(street, maxLength: 160)
+                            }
+                        }
+                        await Task.yield()
+                        isApplyingAddressSuggestion = false
+                    }
+                }
+            }
             .sheet(isPresented: $showPhotoPicker) {
                 ImagePicker(sourceType: photoSourceType, allowsEditing: true) { image in
                     if let data = image.jpegData(compressionQuality: 0.85) {
@@ -558,6 +599,19 @@ struct AddEncounterView: View {
     }
 
     private func prefillIfEditing() {
+        if editingEncounter == nil, let place = prefilledLocation {
+            isApplyingAddressSuggestion = true
+            city = place.city
+            precisePlace = place.precisePlace
+            selectedLatitude = place.latitude
+            selectedLongitude = place.longitude
+            pinOnMap = true
+            Task { @MainActor in
+                await Task.yield()
+                isApplyingAddressSuggestion = false
+            }
+            return
+        }
         guard let e = editingEncounter else { return }
         selectedExistingPersonID = e.personId
         personLinkMode = .new
@@ -570,6 +624,8 @@ struct AddEncounterView: View {
         city      = e.city
         precisePlace = e.precisePlace
         rating    = e.rating
+        // Ancienne rencontre sans critères : sa note globale devient le critère « Globale ».
+        criteriaScores = e.criteria ?? (e.rating > 0 ? [RatingCriterion.overall.rawValue: e.rating * RatingScale.displayFactor] : [:])
         outcome = e.outcome
         wouldMeetAgain = e.wouldMeetAgain
         note      = e.note
@@ -603,13 +659,18 @@ struct AddEncounterView: View {
             gender: gender,
             context: context,
             city: sanitizedCity,
-            rating: rating,
+            rating: ratingFromScores(),
             note: sanitizedNote,
             pinOnMap: pinOnMap,
             precisePlace: sanitizedPrecisePlace,
             outcome: outcome,
             wouldMeetAgain: wouldMeetAgain,
         )
+        var savedScores = criteriaScores
+        if autoOverall, let average = RatingCriterion.average(of: savedScores) {
+            savedScores[RatingCriterion.overall.rawValue] = (average * 2).rounded() / 2   // la globale suit la moyenne
+        }
+        encounter.criteria = savedScores.isEmpty ? nil : savedScores
         encounter.photoDataBase64 = photoDataBase64
         encounter.type = orderedSelectedTypes.first
         encounter.types = orderedSelectedTypes
@@ -632,13 +693,13 @@ struct AddEncounterView: View {
 
         if isEditing {
             encounter.id = editingEncounter!.id
-            if pinOnMap && !geocodingQuery(for: encounter).isEmpty {
+            if pinOnMap && encounter.latitude == nil && !geocodingQuery(for: encounter).isEmpty {
                 geocodeAndUpdate(encounter)
             } else {
                 vm.update(encounter)
             }
         } else {
-            if pinOnMap && !geocodingQuery(for: encounter).isEmpty {
+            if pinOnMap && encounter.latitude == nil && !geocodingQuery(for: encounter).isEmpty {
                 geocodeAndAdd(encounter)
             } else {
                 vm.add(encounter)
@@ -647,37 +708,39 @@ struct AddEncounterView: View {
     }
 
     private func geocodeAndAdd(_ encounter: Encounter) {
-        let query = geocodingQuery(for: encounter)
-        let geocoder = CLGeocoder()
-        geocoder.geocodeAddressString(query) { [geocoder] placemarks, _ in
-            _ = geocoder
-            var updatedEncounter = encounter
-            if let location = placemarks?.first?.location {
-                updatedEncounter.latitude = location.coordinate.latitude
-                updatedEncounter.longitude = location.coordinate.longitude
-            }
-            let encounterToAdd = updatedEncounter
-            Task { @MainActor in
-                vm.add(encounterToAdd)
-            }
-        }
+        Task { @MainActor in vm.add(await withCoordinates(encounter)) }
     }
 
     private func geocodeAndUpdate(_ encounter: Encounter) {
-        let query = geocodingQuery(for: encounter)
-        let geocoder = CLGeocoder()
-        geocoder.geocodeAddressString(query) { [geocoder] placemarks, _ in
-            _ = geocoder
-            var updatedEncounter = encounter
-            if let location = placemarks?.first?.location {
-                updatedEncounter.latitude = location.coordinate.latitude
-                updatedEncounter.longitude = location.coordinate.longitude
-            }
-            let encounterToUpdate = updatedEncounter
-            Task { @MainActor in
-                vm.update(encounterToUpdate)
-            }
+        Task { @MainActor in vm.update(await withCoordinates(encounter)) }
+    }
+
+    /// Cherche la position : adresse complète, puis recherche de lieux, puis la ville seule.
+    /// La note vient des critères visibles ; les critères masqués dans le Profil ne la faussent pas
+    /// (ils restent enregistrés, et servent seulement s'il n'y a aucune autre note).
+    private func ratingFromScores() -> Double {
+        if autoOverall {
+            let visible = Set(RatingCriterion.enabled(ratingCriteriaRaw).map(\.rawValue))
+            let shown = criteriaScores.filter { visible.contains($0.key) }
+            if let average = RatingCriterion.average(of: shown) { return RatingScale.stored(fromTen: average) }
+            if let average = RatingCriterion.average(of: criteriaScores) { return RatingScale.stored(fromTen: average) }
+            // Ancienne rencontre sans autre note : on garde sa note existante plutôt que de l'effacer.
+            return criteriaScores[RatingCriterion.overall.rawValue].map { RatingScale.stored(fromTen: $0) } ?? 0
         }
+        let visible = Set(RatingCriterion.enabled(ratingCriteriaRaw).map(\.rawValue))
+        let shown = criteriaScores.filter { visible.contains($0.key) }
+        return RatingCriterion.storedRating(from: shown.isEmpty ? criteriaScores : shown)
+    }
+
+    private func withCoordinates(_ encounter: Encounter) async -> Encounter {
+        var result = encounter
+        let place = encounter.precisePlace.trimmingCharacters(in: .whitespacesAndNewlines)
+        let town = encounter.city.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let located = await PlaceResolver.locate(address: place, city: town) {
+            result.latitude = located.coordinate.latitude
+            result.longitude = located.coordinate.longitude
+        }
+        return result
     }
 
     private func geocodingQuery(for encounter: Encounter) -> String {
@@ -726,8 +789,17 @@ struct AddEncounterView: View {
         selectedLatitude = nil
         selectedLongitude = nil
         addressAutocomplete.clear()
+        isResolvingLocation = true
 
         Task { @MainActor in
+            if let resolved = await PlaceResolver.resolve(suggestion) {
+                selectedLatitude = resolved.coordinate.latitude
+                selectedLongitude = resolved.coordinate.longitude
+                if let town = resolved.city, city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    city = InputSanitizer.cleanSingleLine(town, maxLength: 80)
+                }
+            }
+            isResolvingLocation = false
             await Task.yield()
             isApplyingAddressSuggestion = false
         }

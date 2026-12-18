@@ -7,12 +7,21 @@ struct KPICard: View {
     let value: String
     let label: String
     var detail: String? = nil
+    /// Emoji de l'app (🔥 😘 ✨) : remplace le symbole quand il est fourni.
+    var emoji: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 18))
-                .foregroundColor(color)
+            if let emoji {
+                Text(emoji)
+                    .font(.system(size: 20))
+                    .frame(height: 22, alignment: .leading)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 18))
+                    .foregroundColor(color)
+                    .frame(height: 22, alignment: .leading)
+            }
             Text(value)
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundColor(.primary)
@@ -76,7 +85,7 @@ struct MonthlyEvolutionChartView: View {
                     HStack(spacing: 8) {
                         ForEach(visibleTypes, id: \.self) { type in
                             MonthlyTypeChip(
-                                title: shortTitle(for: type),
+                                title: "\(type.emoji) \(shortTitle(for: type))",
                                 count: count(for: type, in: displayedMonth),
                                 color: statsColor(for: type)
                             )
@@ -153,14 +162,13 @@ struct MonthlyEvolutionChartView: View {
 
             HStack(spacing: 10) {
                 ForEach(visibleTypes, id: \.self) { type in
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(statsColor(for: type))
-                            .frame(width: 8, height: 8)
-                        Text(shortTitle(for: type))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
+                    Text("\(type.emoji) \(shortTitle(for: type))")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(statsColor(for: type))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(statsColor(for: type).opacity(0.14))
+                        .clipShape(Capsule())
                 }
             }
         }
@@ -212,25 +220,71 @@ struct MonthlyTypeChip: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
             Text("\(count)")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundColor(color)
         }
-        .foregroundColor(.secondary)
-        .padding(.horizontal, 8)
+        .foregroundColor(color)
+        .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color(.systemGray6))
+        .background(color.opacity(0.14))
         .clipShape(Capsule())
     }
 }
 
 struct ActivityHeatmapView: View {
     let points: [EncounterViewModel.DailyActivityPoint]
+    var encounters: [Encounter] = []
+    @State private var selectedDay: Date?
+
+    private var selectedDayEncounters: [Encounter] {
+        guard let selectedDay else { return [] }
+        let calendar = Calendar.current
+        return encounters.filter { calendar.isDate($0.date, inSameDayAs: selectedDay) }
+    }
+
+    @ViewBuilder
+    private var selectedDayDetail: some View {
+        if let selectedDay {
+            let items = selectedDayEncounters
+            let formatter: DateFormatter = {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
+                f.dateStyle = .full
+                return f
+            }()
+            VStack(alignment: .leading, spacing: 6) {
+                Text(formatter.string(from: selectedDay).capitalized)
+                    .font(.system(size: 13, weight: .semibold))
+                if items.isEmpty {
+                    Text(L10n.text("Aucune rencontre ce jour-là", "No encounter that day"))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                } else {
+                    let average = items.map(\.rating).reduce(0, +) / Double(items.count)
+                    let typeText = EncounterType.allCases.compactMap { type -> String? in
+                        let n = items.filter { $0.hasType(type) }.count
+                        return n > 0 ? "\(shortTitle(for: type)) \(n)" : nil
+                    }.joined(separator: " · ")
+                    Text(L10n.text(
+                        "\(items.count) rencontre\(items.count > 1 ? "s" : "") · note moyenne \(RatingScale.formattedAverage(average))",
+                        "\(items.count) encounter\(items.count == 1 ? "" : "s") · average rating \(RatingScale.formattedAverage(average))"
+                    ))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    if !typeText.isEmpty {
+                        Text(typeText)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.themeAccent)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
 
     private var weeks: [[EncounterViewModel.DailyActivityPoint]] {
         stride(from: 0, to: points.count, by: 7).map { start in
@@ -322,6 +376,17 @@ struct ActivityHeatmapView: View {
                                                 RoundedRectangle(cornerRadius: 3)
                                                     .stroke(Color.themeSilver.opacity(day.count > 0 ? 0 : 0.08), lineWidth: 0.5)
                                             )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 3)
+                                                    .stroke(Color.primary, lineWidth: isSelected(day) ? 1.5 : 0)
+                                            )
+                                            .contentShape(Rectangle())
+                                            .onTapGesture {
+                                                guard !day.isFuture else { return }
+                                                withAnimation(.easeOut(duration: 0.15)) {
+                                                    selectedDay = isSelected(day) ? nil : day.date
+                                                }
+                                            }
                                             .accessibilityLabel(accessibilityText(for: day))
                                     }
                                 }
@@ -352,7 +417,14 @@ struct ActivityHeatmapView: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundColor(.secondary)
             }
+
+            selectedDayDetail
         }
+    }
+
+    private func isSelected(_ day: EncounterViewModel.DailyActivityPoint) -> Bool {
+        guard let selectedDay else { return false }
+        return Calendar.current.isDate(day.date, inSameDayAs: selectedDay)
     }
 
     private func scrollToLatestWeek(with proxy: ScrollViewProxy) {
@@ -435,5 +507,151 @@ private func shortTitle(for type: EncounterType) -> String {
     case .body: return "Body"
     case .preli: return "Preli"
     case .kiss: return "Kiss"
+    }
+}
+
+
+// MARK: - Insights
+
+struct StatsInsights {
+    let encounters: [Encounter]
+    private let calendar = Calendar.current
+
+    init(encounters: [Encounter]) { self.encounters = encounters }
+
+    var daysSinceLast: Int? {
+        guard let last = encounters.map(\.date).max() else { return nil }
+        return max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: Date())).day ?? 0)
+    }
+
+    var perMonth: Double? {
+        guard let first = encounters.map(\.date).min() else { return nil }
+        let months = max(1, calendar.dateComponents([.month], from: first, to: Date()).month ?? 0)
+        return Double(encounters.count) / Double(months)
+    }
+
+    var bestMonth: (date: Date, count: Int)? {
+        let grouped = Dictionary(grouping: encounters) { e -> Date in
+            calendar.date(from: calendar.dateComponents([.year, .month], from: e.date)) ?? e.date
+        }
+        guard let best = grouped.max(by: { $0.value.count < $1.value.count }) else { return nil }
+        return (best.key, best.value.count)
+    }
+
+    /// Comptes par jour de semaine, dans l'ordre du calendrier de l'utilisateur.
+    var weekdayCounts: [Int] {
+        var counts = Array(repeating: 0, count: 7)
+        for e in encounters {
+            let weekday = calendar.component(.weekday, from: e.date) - 1
+            let index = (weekday - (calendar.firstWeekday - 1) + 7) % 7
+            counts[index] += 1
+        }
+        return counts
+    }
+
+    var meetAgainPercent: Int? {
+        guard !encounters.isEmpty else { return nil }
+        let yes = encounters.filter(\.wouldMeetAgain).count
+        return Int((Double(yes) / Double(encounters.count) * 100).rounded())
+    }
+
+    var thisMonthCount: Int {
+        encounters.filter { calendar.isDate($0.date, equalTo: Date(), toGranularity: .month) }.count
+    }
+
+    /// Personnes revues : au moins deux rencontres avec la même personne.
+    var repeatPeople: Int {
+        Dictionary(grouping: encounters.compactMap(\.personId), by: { $0 }).values.filter { $0.count >= 2 }.count
+    }
+
+    var longestGapDays: Int? {
+        let days = Set(encounters.map { calendar.startOfDay(for: $0.date) }).sorted()
+        guard days.count >= 2 else { return nil }
+        return zip(days, days.dropFirst()).map { calendar.dateComponents([.day], from: $0, to: $1).day ?? 0 }.max()
+    }
+
+    var topCities: [(city: String, count: Int)] {
+        CityNormalizer.top(encounters.map(\.city), limit: 3)
+    }
+}
+
+struct WeekdayBarsView: View {
+    let counts: [Int]
+
+    private var labels: [String] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
+        let symbols = formatter.shortWeekdaySymbols ?? ["S", "M", "T", "W", "T", "F", "S"]
+        let start = min(max(0, Calendar.current.firstWeekday - 1), symbols.count - 1)
+        return Array(symbols[start...]) + Array(symbols[..<start])
+    }
+
+    var body: some View {
+        let maxCount = max(1, counts.max() ?? 0)
+        HStack(alignment: .bottom, spacing: 10) {
+            ForEach(Array(counts.enumerated()), id: \.offset) { index, count in
+                VStack(spacing: 6) {
+                    Text(count > 0 ? "\(count)" : "")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(height: 12)
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(.systemGray6))
+                            .frame(height: 90)
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(count == counts.max() && count > 0 ? Color.themeAccent : Color.themeAccent.opacity(0.45))
+                            .frame(height: max(count > 0 ? 5 : 0, 90 * CGFloat(count) / CGFloat(maxCount)))
+                    }
+                    Text(labels[index].prefix(3).capitalized)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+
+// MARK: - Insight tile (centré, hauteur fixe)
+struct InsightTile: View {
+    let icon: String
+    let color: Color
+    let value: String
+    let label: String
+    var detail: String = " "
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(color)
+            Text(value)
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+            Text(detail)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundColor(.secondary.opacity(0.85))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, minHeight: 86)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
+        .background(Color.themeSurface)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.themeSilver.opacity(0.25), lineWidth: 1)
+        )
+        .cornerRadius(14)
     }
 }

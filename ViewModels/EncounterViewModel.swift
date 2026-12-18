@@ -8,6 +8,7 @@ class EncounterViewModel: ObservableObject {
         case kiss
         case preli
         case body
+        case rating
         
         var label: String {
             switch self {
@@ -16,6 +17,7 @@ class EncounterViewModel: ObservableObject {
             case .kiss: return "Kiss"
             case .preli: return "Preli"
             case .body: return "Body"
+            case .rating: return L10n.text("Meilleure note", "Best rated")
             }
         }
     }
@@ -140,6 +142,12 @@ class EncounterViewModel: ObservableObject {
             return list
                 .filter { $0.hasType(.body) }
                 .sorted { $0.date > $1.date }
+        case .rating:
+            // Meilleure note d'abord ; à note égale, la plus récente ; les rencontres non notées à la fin.
+            return list.sorted {
+                if $0.rating != $1.rating { return $0.rating > $1.rating }
+                return $0.date > $1.date
+            }
         }
     }
 
@@ -159,11 +167,7 @@ class EncounterViewModel: ObservableObject {
     var averageRatingString: String { averageRating > 0 ? RatingScale.formattedAverage(averageRating) : "—" }
     var ratedCount: Int { normalizedRatings(in: encounters).count }
     var topCity: String {
-        let cities = encounters
-            .map { $0.city.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        let freq = Dictionary(grouping: cities) { $0 }.mapValues(\.count)
-        return freq.max(by: { $0.value < $1.value })?.key ?? "—"
+        CityNormalizer.top(encounters.map(\.city), limit: 1).first?.city ?? "—"
     }
     var ratingDistribution: [Double: Int] {
         var d = Dictionary(uniqueKeysWithValues: RatingScale.values.map { ($0, 0) })
@@ -230,12 +234,7 @@ class EncounterViewModel: ObservableObject {
     }
     
     func topCity(for type: EncounterType) -> String {
-        let cities = encounters
-            .filter { $0.hasType(type) }
-            .map { $0.city.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        let freq = Dictionary(grouping: cities) { $0 }.mapValues(\.count)
-        return freq.max(by: { $0.value < $1.value })?.key ?? "—"
+        CityNormalizer.top(encounters.filter { $0.hasType(type) }.map(\.city), limit: 1).first?.city ?? "—"
     }
     
     func ratingDistribution(for type: EncounterType) -> [Double: Int] {
@@ -387,6 +386,27 @@ class EncounterViewModel: ObservableObject {
         }
     }
 
+    /// Ajoute plusieurs rencontres d'un coup (import d'une note) : une seule sauvegarde, une personne par prénom.
+    func addBatch(_ list: [Encounter]) {
+        guard !list.isEmpty else { return }
+        performMutation {
+            var personByName: [String: UUID] = [:]
+            for e in list {
+                var encounter = e
+                let key = e.firstName.lowercased()
+                let personID = encounter.personId ?? personByName[key] ?? UUID()
+                personByName[key] = personID
+                encounter.personId = personID
+                if let person = person(withID: personID) {
+                    encounter = person.applyingIdentity(to: encounter)
+                } else {
+                    persons.append(Person(encounter: encounter, id: personID))
+                }
+                encounters.insert(encounter, at: 0)
+            }
+        }
+    }
+
     func update(_ e: Encounter) {
         guard rateLimiter.allows("encounter.update", interval: 0.4) else { return }
         performMutation {
@@ -452,6 +472,32 @@ class EncounterViewModel: ObservableObject {
             storageMetadata = previousMetadata
             setStorageFailure(error)
             throw error
+        }
+    }
+
+    // MARK: - Synchronisation
+
+    /// Photo du journal pour la synchro ; `nil` tant que le journal n'est pas pleinement chargé
+    /// (on ne synchronise jamais un journal en erreur, pour ne rien effacer par accident).
+    func syncSnapshot() -> JournalSnapshot? {
+        guard loadingState != .loading, !loadingState.preventsWrites else { return nil }
+        return JournalSnapshot(persons: persons, encounters: encounters)
+    }
+
+    /// Applique les changements reçus d'un autre appareil, puis enregistre.
+    func applySyncChanges(_ changes: JournalChanges) {
+        guard !changes.isEmpty else { return }
+        performMutation {
+            for person in changes.persons {
+                if let index = persons.firstIndex(where: { $0.id == person.id }) { persons[index] = person }
+                else { persons.append(person) }
+            }
+            for encounter in changes.encounters {
+                if let index = encounters.firstIndex(where: { $0.id == encounter.id }) { encounters[index] = encounter }
+                else { encounters.append(encounter) }
+            }
+            encounters.removeAll { changes.deletedEncounterIDs.contains($0.id) }
+            persons.removeAll { changes.deletedPersonIDs.contains($0.id) }
         }
     }
 
@@ -726,5 +772,52 @@ class EncounterViewModel: ObservableObject {
             .map(\.firstName)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .max(by: { $0.count < $1.count }) ?? "Inconnu"
+    }
+}
+
+
+/// Nettoie les villes saisies : retire les pays, codes postaux et arrondissements
+/// (« Paris 12 », « Lyon 3e » deviennent « Paris », « Lyon ») pour que les statistiques regroupent les vraies villes.
+enum CityNormalizer {
+    private static let countryNames: Set<String> = {
+        var names = Set<String>()
+        for code in Locale.Region.isoRegions.map(\.identifier) {
+            for id in ["fr", "en"] {
+                if let name = Locale(identifier: id).localizedString(forRegionCode: code) {
+                    names.insert(fold(name))
+                }
+            }
+        }
+        return names.union(["usa", "uk", "royaume uni", "etats unis"])
+    }()
+
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// La ville nettoyée, ou nil si la valeur n'est pas une ville (vide, pays...).
+    static func normalize(_ raw: String) -> String? {
+        var city = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !city.isEmpty else { return nil }
+        city = city.replacingOccurrences(of: #"\b\d{5}\b"#, with: "", options: .regularExpression)
+        city = city.replacingOccurrences(of: #"(?i)\s*\b\d{1,2}\s*(er|re|e|eme|ème|th|st|nd|rd)?\s*(arrondissement|arr\.?)?\s*$"#, with: "", options: .regularExpression)
+        city = city.replacingOccurrences(of: #"(?i)\s*\barrondissement\b.*$"#, with: "", options: .regularExpression)
+        city = city.trimmingCharacters(in: CharacterSet(charactersIn: " ,-–"))
+        guard !city.isEmpty, !countryNames.contains(fold(city)) else { return nil }
+        return city
+    }
+
+    /// Villes les plus fréquentes, regroupées sans tenir compte de la casse ni des accents.
+    static func top(_ rawCities: [String], limit: Int) -> [(city: String, count: Int)] {
+        var counts: [String: (name: String, count: Int)] = [:]
+        for raw in rawCities {
+            guard let city = normalize(raw) else { continue }
+            let key = fold(city)
+            counts[key, default: (city, 0)].count += 1
+        }
+        return counts.values
+            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
+            .prefix(limit).map { ($0.name, $0.count) }
     }
 }

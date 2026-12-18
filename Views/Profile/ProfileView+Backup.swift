@@ -29,7 +29,7 @@ extension ProfileView {
             let data = try encoder.encode(transferFile)
             let fileURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("BodyX-Backup-\(timestamp).json")
-            try data.write(to: fileURL, options: .atomic)
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
 
             backupShareItems = [fileURL]
             showBackupShareSheet = true

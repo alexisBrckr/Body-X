@@ -70,7 +70,12 @@ struct EncounterDetailView: View {
                                 }
                             }
                             if encounter.rating > 0 {
-                                StarRatingView(rating: encounter.rating, size: 16, color: .yellow)
+                                HStack(spacing: 8) {
+                                    StarRatingView(rating: encounter.rating, size: 16, color: .yellow)
+                                    Text("\(RatingScale.formatted(encounter.rating)) / 10")
+                                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                                        .foregroundColor(.secondary)
+                                }
                             }
                         }
                         Spacer()
@@ -85,6 +90,29 @@ struct EncounterDetailView: View {
                         }
                     }
                     .padding(.vertical, 8)
+                }
+
+                if let scores = encounter.criteria, !scores.isEmpty {
+                    Section(header: Text(L10n.text("Notes", "Ratings"))) {
+                        ForEach(RatingCriterion.allCases.filter { (scores[$0.rawValue] ?? 0) > 0 }) { criterion in
+                            let value = scores[criterion.rawValue] ?? 0
+                            VStack(spacing: 6) {
+                                HStack {
+                                    Text("\(criterion.emoji) \(criterion.title)").font(.system(size: 14, weight: .medium))
+                                    Spacer()
+                                    Text("\(RatingScale.number(value)) / 10").font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                }
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color(.systemGray5))
+                                        Capsule().fill(Color.themeAccent).frame(width: geo.size.width * CGFloat(value / 10))
+                                    }
+                                }
+                                .frame(height: 6)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
                 }
 
                 // MARK: Info Grid

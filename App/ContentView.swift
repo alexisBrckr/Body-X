@@ -42,6 +42,8 @@ enum AppAuthenticationMethod: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @EnvironmentObject var vm: EncounterViewModel
+    @EnvironmentObject private var session: SessionCoordinator
+    @EnvironmentObject private var social: SocialCoordinator
     @State private var selectedTab: Tab = .list
     @AppStorage("settings.theme") private var theme: String = "dark"
     @AppStorage("settings.biometricLock") private var biometricLock: Bool = false
@@ -61,7 +63,7 @@ struct ContentView: View {
     @State private var isShowingPasscodeEntry = false
     @FocusState private var isPasscodeFieldFocused: Bool
 
-    enum Tab { case list, map, stats, profile }
+    enum Tab { case list, map, stats, friends, profile }
 
     var body: some View {
         ZStack {
@@ -83,6 +85,15 @@ struct ContentView: View {
                         Label("Stats", systemImage: "chart.bar.fill")
                     }
                     .tag(Tab.stats)
+
+                if session.isAvailable {
+                    FriendsTabView()
+                        .tabItem {
+                            Label(L10n.text("Amis", "Friends"), systemImage: "person.2.fill")
+                        }
+                        .badge(social.pendingRequestCount)
+                        .tag(Tab.friends)
+                }
 
                 ProfileView()
                     .tabItem {

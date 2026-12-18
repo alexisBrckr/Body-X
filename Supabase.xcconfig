@@ -1,0 +1,6 @@
+// Configuration Supabase de DÉVELOPPEMENT (projet bodyx-dev).
+// La clé "publishable" est publique par conception : la sécurité repose sur la RLS,
+// jamais sur le secret de cette clé. La clé service_role ne doit JAMAIS apparaître ici.
+// "$()" évite que "//" soit lu comme un commentaire dans un .xcconfig.
+SUPABASE_URL = https:/$()/nmmzarqeerbbyvowtnqp.supabase.co
+SUPABASE_PUBLISHABLE_KEY = sb_publishable_iuZL8gDQimVCP4MU-uiU9g_DLnOjxO7

@@ -6,7 +6,14 @@ import Photos
 import UniformTypeIdentifiers
 
 struct ProfileView: View {
+    @AppStorage(RatingCriterion.storageKey) private var ratingCriteriaRaw: String = ""
+    @State private var showNoteImport = false
+    @AppStorage(RatingCriterion.autoOverallKey) private var autoOverall = false
     @EnvironmentObject var vm: EncounterViewModel
+    @EnvironmentObject private var session: SessionCoordinator
+    @EnvironmentObject private var sync: SyncCoordinator
+    @EnvironmentObject private var social: SocialCoordinator
+    @State private var showRestorePrevious = false
 
     @AppStorage("profile.firstName") var firstName: String = ""
     @AppStorage("profile.birthDate") var birthDateTimestamp: Double = Date().addingTimeInterval(-25 * 365.25 * 24 * 60 * 60).timeIntervalSince1970
@@ -25,10 +32,6 @@ struct ProfileView: View {
     @AppStorage("settings.privacyMode") private var privacyMode: Bool = false
     @AppStorage("settings.privacyShield") private var privacyShield: Bool = false
     @AppStorage("settings.language") var languageRaw: String = AppLanguage.french.rawValue
-    @State private var showPhotoSourceDialog = false
-    @State private var showPhotoPicker = false
-    @State private var photoSourceType: UIImagePickerController.SourceType = .photoLibrary
-    @State private var showEmojiEditor = false
     @State private var photoAccessAlertMessage = ""
     @State private var showPhotoAccessAlert = false
     @State private var supportedBiometryType: LABiometryType = .none
@@ -42,20 +45,13 @@ struct ProfileView: View {
     @State var showBackupShareSheet = false
     @State var showBackupImporter = false
     @State var showImportConfirmation = false
-    @State var backupShareItems: [URL] = []
+    @State var backupShareItems: [Any] = []
     @State var pendingImportBackup: BodyXTransferFile?
     @State var backupAlertTitle = ""
     @State var backupErrorMessage = ""
     @State var showBackupError = false
 
     let genders = ["Non précisé", "Femme", "Homme", "Non-binaire", "Autre"]
-    private let emojiSuggestions: [String] = ["😀","😎","🥰","😘","🤩","😈","🥳","🤍","🔥","✨","🌹","🦋","🍸","🎵","☕️","🌙"]
-    private let emojiColorPresets: [Color] = [
-        Color(hex: "#C084FC"), Color(hex: "#F472B6"), Color(hex: "#60A5FA"),
-        Color(hex: "#34D399"), Color(hex: "#F59E0B"), Color(hex: "#F87171"),
-        Color(hex: "#A3A3A3"), Color(hex: "#1F2937")
-    ]
-
     private var firstNameBinding: Binding<String> {
         Binding(
             get: { firstName },
@@ -154,11 +150,9 @@ struct ProfileView: View {
             List {
                 Section {
                     VStack(spacing: 14) {
-                        Button {
-                            showPhotoSourceDialog = true
-                        } label: {
+                        ProfilePhotoControl(initials: avatarInitials) {
                             AvatarView(
-                                initials: firstName.isEmpty ? "?" : String(firstName.prefix(2)).uppercased(),
+                                initials: avatarInitials,
                                 gender: nil,
                                 photoDataBase64: imageBase64,
                                 customEmoji: customEmoji,
@@ -167,11 +161,16 @@ struct ProfileView: View {
                                 respectsPrivacyMode: false
                             )
                         }
-                        .buttonStyle(.plain)
 
                         VStack(spacing: 4) {
-                            Text(firstName.isEmpty ? L10n.text("Mon profil", "My profile") : firstName)
+                            Text(!firstName.isEmpty ? firstName
+                                 : (social.profile?.title ?? L10n.text("Mon profil", "My profile")))
                                 .font(.title3.bold())
+                            if let handle = social.profile?.username {
+                                Text("@" + handle)
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
                             Text(L10n.text(
                                 "\(vm.totalCount) rencontre\(vm.totalCount > 1 ? "s" : "") enregistrée\(vm.totalCount > 1 ? "s" : "")",
                                 "\(vm.totalCount) saved encounter\(vm.totalCount == 1 ? "" : "s")"
@@ -185,6 +184,122 @@ struct ProfileView: View {
                 }
 
 
+                Section {
+                    hubLink("person.text.rectangle.fill", .themeAccent, L10n.text("Mes informations", "My information"),
+                            L10n.text("Prénom, âge, ville, bio", "Name, age, city, bio")) { infoPage }
+                    hubLink("person.crop.circle.fill", .blue, L10n.text("Compte et synchronisation", "Account & sync"),
+                            session.state.account?.email ?? L10n.text("Connexion, synchro chiffrée", "Sign in, encrypted sync")) { accountPage }
+                    hubLink("lock.shield.fill", .green, L10n.text("Sécurité et confidentialité", "Security & privacy"),
+                            L10n.text("Verrouillage, mode discret", "Lock, discreet mode")) { securityPage }
+                    hubLink("star.leadinghalf.filled", .yellow, L10n.text("Notation", "Ratings"),
+                            L10n.text("Critères d'une rencontre", "Encounter criteria")) { ratingPage }
+                    hubLink("paintbrush.fill", .orange, L10n.text("Apparence et langue", "Appearance & language"),
+                            L10n.text("Thème, langue", "Theme, language")) { appearancePage }
+                    hubLink("externaldrive.fill", .gray, L10n.text("Mes données", "My data"),
+                            L10n.text("Sauvegarde, export, suppression", "Backup, export, deletion")) { dataPage }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(L10n.text("Profil", "Profile"))
+            .onAppear {
+                refreshAuthenticationMethods()
+            }
+        }
+            .sheet(isPresented: $showNoteImport) {
+                NoteImportView(onBodyXNote: { text in
+                    // Une note exportée par Body X : même procédure que « Restaurer depuis un fichier » (avec confirmation).
+                    do {
+                        let file = try parseReadableBackupNote(data: Data(text.utf8))
+                        pendingImportBackup = file
+                        showNoteImport = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showImportConfirmation = true }
+                    } catch {
+                        showBackupAlert(title: L10n.text("Import impossible", "Import unavailable"),
+                                        message: backupImportErrorMessage(from: error))
+                    }
+                })
+            }
+            .sheet(isPresented: $showPasscodeSetup) {
+                passcodeSetupSheet
+            }
+            .sheet(isPresented: $showBackupShareSheet, onDismiss: {
+                backupShareItems = []
+            }) {
+                if !backupShareItems.isEmpty {
+                    ActivityShareSheet(activityItems: backupShareItems)
+                }
+            }
+            .fileImporter(
+                isPresented: $showBackupImporter,
+                allowedContentTypes: [.item],
+                allowsMultipleSelection: false
+            ) { result in
+                handleBackupImport(result)
+            }
+            .alert(L10n.text("Restaurer la sauvegarde précédente ?", "Restore previous backup?"), isPresented: $showRestorePrevious) {
+                Button(L10n.text("Restaurer", "Restore")) { vm.restoreAutomaticRecoveryBackup() }
+                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+            } message: {
+                Text(L10n.text("Ton journal actuel est sauvegardé avant.", "Your current journal is backed up first."))
+            }
+            .alert(L10n.text("Tout supprimer ?", "Delete everything?"), isPresented: $showDeleteAll) {
+                Button(L10n.text("Supprimer", "Delete"), role: .destructive) {
+                    showDeleteAll = false
+                    Task { @MainActor in
+                        await Task.yield()
+                        vm.clearAll()
+                    }
+                }
+                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+            } message: {
+                Text(L10n.text("Cette action est irréversible.", "This action cannot be undone."))
+            }
+            .alert(L10n.text("Accès requis", "Access required"), isPresented: $showPhotoAccessAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(photoAccessAlertMessage)
+            }
+            .alert(backupAlertTitle, isPresented: $showBackupError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(backupErrorMessage)
+            }
+            .alert(L10n.text("Récupérer cette sauvegarde ?", "Restore this backup?"), isPresented: $showImportConfirmation) {
+                Button(L10n.text("Remplacer", "Replace"), role: .destructive) {
+                    restorePendingBackup()
+                }
+                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {
+                    pendingImportBackup = nil
+                }
+            } message: {
+                Text(importConfirmationMessage)
+            }
+    }
+
+    // MARK: - Menu du profil
+
+    private func hubLink<Destination: View>(_ icon: String, _ color: Color, _ title: String, _ subtitle: String,
+                                            @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 32, height: 32)
+                    .background(color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body.weight(.medium))
+                    Text(subtitle).font(.footnote).foregroundColor(.secondary).lineLimit(1)
+                }
+            }
+            .padding(.vertical, 3)
+        }
+    }
+
+    private var infoPage: some View {
+        List {
                 Section(L10n.text("Informations", "Information")) {
                     TextField(L10n.text("Prénom", "First name"), text: firstNameBinding)
                     
@@ -217,18 +332,22 @@ struct ProfileView: View {
                         .frame(minHeight: 90)
                 }
 
-                Section(L10n.text("Paramètres", "Settings")) {
-                    Picker(L10n.text("Langue", "Language"), selection: languageBinding) {
-                        ForEach(AppLanguage.allCases) { language in
-                            Text(language.title).tag(language)
-                        }
-                    }
+        }
+        .navigationTitle(L10n.text("Mes informations", "My information"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
 
-                    Picker(L10n.text("Thème", "Theme"), selection: $theme) {
-                        Text(L10n.text("Sombre", "Dark")).tag("sombre")
-                        Text(L10n.text("Clair", "Light")).tag("light")
-                    }
-                    
+    private var accountPage: some View {
+        List {
+            AccountSectionView()
+        }
+        .navigationTitle(L10n.text("Compte", "Account"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var securityPage: some View {
+        List {
+            Section(L10n.text("Verrouillage", "Lock")) {
                     Toggle(L10n.text("Verrouiller l’app", "Lock app"), isOn: biometricLockBinding)
                         .tint(.themeAccent)
 
@@ -264,9 +383,7 @@ struct ProfileView: View {
                             Text(L10n.text("1 minute", "1 minute")).tag(60)
                         }
                     }
-                    
-                }
-
+            }
                 Section(L10n.text("Confidentialité", "Privacy")) {
                     Toggle(L10n.text("Mode discret", "Discreet mode"), isOn: $privacyMode)
                         .tint(.themeAccent)
@@ -275,7 +392,7 @@ struct ProfileView: View {
                         .tint(.themeAccent)
 
                     if privacyMode {
-                        Label(L10n.text("Noms, photos et notes privées sont masqués dans l’app.", "Names, photos, and private notes are hidden in the app."), systemImage: "eye.slash.fill")
+                        Label(L10n.text("Noms, photos et notes masqués.", "Names, photos and notes hidden."), systemImage: "eye.slash.fill")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -288,16 +405,114 @@ struct ProfileView: View {
                         Label(L10n.text("Voir la politique", "View policy"), systemImage: "hand.raised.fill")
                     }
 
-                    Text(L10n.text("Résumé : les données restent sur cet appareil. Les sauvegardes exportées sont en clair.", "Summary: data stays on this device. Exported backups are plain text."))
+                    Text(L10n.text("Données sur cet appareil. Exports en clair.", "Data stays on this device. Exports are plain text."))
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                }
+
+        }
+        .navigationTitle(L10n.text("Sécurité", "Security"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var ratingPage: some View {
+        List {
+            Section {
+                Toggle(L10n.text("Note globale automatique", "Automatic overall rating"), isOn: $autoOverall)
+                    .tint(.themeAccent)
+            } footer: {
+                Text(L10n.text("Moyenne des notes de la rencontre. Active le tri « Meilleure note » dans la liste.",
+                               "Average of the encounter's ratings. Enables “Best rated” sorting in the list."))
+            }
+
+            Section {
+                ForEach(RatingCriterion.allCases.filter { !(autoOverall && $0 == .overall) }) { criterion in
+                    Toggle(isOn: Binding(
+                        get: { RatingCriterion.enabled(ratingCriteriaRaw).contains(criterion) },
+                        set: { on in
+                            var current = Set(RatingCriterion.enabled(ratingCriteriaRaw))
+                            if on { current.insert(criterion) } else if current.count > 1 { current.remove(criterion) }
+                            ratingCriteriaRaw = RatingCriterion.serialize(current)
+                        }
+                    )) {
+                        Text("\(criterion.emoji) \(criterion.title)")
+                    }
+                    .tint(.themeAccent)
+                }
+            } footer: {
+                Text(L10n.text("Chaque critère est noté sur 10. Sans « Globale », la note est la moyenne.",
+                               "Each criterion is rated out of 10. Without “Overall”, the rating is the average."))
+            }
+        }
+        .navigationTitle(L10n.text("Notation", "Ratings"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var appearancePage: some View {
+        List {
+            Section {
+                    Picker(L10n.text("Langue", "Language"), selection: languageBinding) {
+                        ForEach(AppLanguage.allCases) { language in
+                            Text(language.title).tag(language)
+                        }
+                    }
+
+                    Picker(L10n.text("Thème", "Theme"), selection: $theme) {
+                        Text(L10n.text("Sombre", "Dark")).tag("sombre")
+                        Text(L10n.text("Clair", "Light")).tag("light")
+                    }
+                    
+            }
+        }
+        .navigationTitle(L10n.text("Apparence", "Appearance"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var avatarInitials: String {
+        let source = !firstName.isEmpty ? firstName : (social.profile?.title ?? "")
+        return source.isEmpty ? "?" : String(source.prefix(2)).uppercased()
+    }
+
+    private var dataPage: some View {
+        List {
+            Section {
+                Button {
+                    showRestorePrevious = true
+                } label: {
+                    Label(L10n.text("Restaurer la sauvegarde précédente", "Restore previous backup"),
+                          systemImage: "clock.arrow.circlepath")
+                }
+                .foregroundColor(.themeAccent)
+            } footer: {
+                Text(L10n.text("Revient à l'état avant la dernière modification.", "Goes back to before the last change."))
+            }
+            Section {
+                Button {
+                    showNoteImport = true
+                } label: {
+                    Label(L10n.text("Importer depuis une note", "Import from a note"), systemImage: "note.text")
+                }
+                .foregroundColor(.themeAccent)
+            }
+                Section {
+                    Button {
+                        exportBackupNote()
+                    } label: {
+                        Label(L10n.text("Exporter en note lisible", "Export as readable note"), systemImage: "note.text.badge.plus")
+                    }
+                    .foregroundColor(.themeAccent)
+                    .disabled(vm.encounters.isEmpty)
+                } header: {
+                    Text(L10n.text("Note", "Note"))
+                } footer: {
+                    Text(L10n.text("Texte mis en forme, à enregistrer dans Notes.", "Formatted text, to save in Notes."))
                 }
 
                 Section {
                     Button {
                         exportTransferFile()
                     } label: {
-                        Label(L10n.text("Exporter les données", "Export data"), systemImage: "externaldrive.fill")
+                        Label(L10n.text("Sauvegarde complète (fichier)", "Full backup (file)"), systemImage: "externaldrive.fill")
                     }
                     .foregroundColor(.themeAccent)
                     .disabled(vm.encounters.isEmpty)
@@ -305,23 +520,13 @@ struct ProfileView: View {
                     Button {
                         showBackupImporter = true
                     } label: {
-                        Label(L10n.text("Récupérer depuis un fichier", "Restore from file"), systemImage: "square.and.arrow.down")
+                        Label(L10n.text("Restaurer depuis un fichier", "Restore from file"), systemImage: "square.and.arrow.down")
                     }
                     .foregroundColor(.themeAccent)
-
-                    Button {
-                        exportBackupNote()
-                    } label: {
-                        Label(L10n.text("Créer une note de sauvegarde", "Create backup note"), systemImage: "square.and.arrow.up")
-                    }
-                    .foregroundColor(.themeAccent)
-                    .disabled(vm.encounters.isEmpty)
-
-                    Text(L10n.text("Le fichier de transfert restaure automatiquement profil et rencontres. La note reste seulement lisible en clair. Garde ces fichiers dans un endroit sécurisé.", "The transfer file automatically restores profile and encounters. The note remains readable only. Keep these files in a secure place."))
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
                 } header: {
                     Text(L10n.text("Sauvegarde", "Backup"))
+                } footer: {
+                    Text(L10n.text("Fichier technique, à garder en lieu sûr.", "Technical file, keep it somewhere safe."))
                 }
 
                 Section {
@@ -331,184 +536,9 @@ struct ProfileView: View {
                         Label(L10n.text("Supprimer toutes les entrées", "Delete all entries"), systemImage: "trash.fill")
                     }
                 }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle(L10n.text("Profil", "Profile"))
-            .onAppear {
-                refreshAuthenticationMethods()
-            }
-            .sheet(isPresented: $showPhotoPicker) {
-                ImagePicker(sourceType: photoSourceType, allowsEditing: true) { image in
-                    if let jpegData = image.jpegData(compressionQuality: 0.85) {
-                        imageBase64 = jpegData.base64EncodedString()
-                        customEmoji = ""
-                    }
-                }
-            }
-            .sheet(isPresented: $showPasscodeSetup) {
-                passcodeSetupSheet
-            }
-            .sheet(isPresented: $showBackupShareSheet, onDismiss: {
-                backupShareItems = []
-            }) {
-                if !backupShareItems.isEmpty {
-                    ActivityShareSheet(activityItems: backupShareItems)
-                }
-            }
-            .fileImporter(
-                isPresented: $showBackupImporter,
-                allowedContentTypes: [.item],
-                allowsMultipleSelection: false
-            ) { result in
-                handleBackupImport(result)
-            }
-            .confirmationDialog(L10n.text("Photo de profil", "Profile photo"), isPresented: $showPhotoSourceDialog, titleVisibility: .visible) {
-                Button(L10n.text("Choisir une photo", "Choose a photo")) {
-                    requestPhotoLibraryAccessAndPresentPicker()
-                }
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button(L10n.text("Prendre une photo", "Take a photo")) {
-                        requestCameraAccessAndPresentPicker()
-                    }
-                }
-                Button(L10n.text("Personnaliser avec un emoji", "Customize with emoji")) {
-                    showEmojiEditor = true
-                }
-                if !imageBase64.isEmpty {
-                    Button(L10n.text("Supprimer la photo", "Delete photo"), role: .destructive) {
-                        imageBase64 = ""
-                    }
-                }
-                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
-            }
-            .sheet(isPresented: $showEmojiEditor) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(spacing: 18) {
-                            AvatarView(
-                                initials: firstName.isEmpty ? "?" : String(firstName.prefix(2)).uppercased(),
-                                gender: nil,
-                                photoDataBase64: "",
-                                customEmoji: customEmoji,
-                                customEmojiBackgroundHex: customEmojiBgHex,
-                                size: 92,
-                                respectsPrivacyMode: false
-                            )
-                            .padding(.top, 6)
-                            
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Emoji")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(.secondary)
-
-                                TextField(L10n.text("Emoji personnalisé", "Custom emoji"), text: Binding(
-                                    get: { customEmoji },
-                                    set: { newValue in
-                                        let emoji = InputSanitizer.cleanEmoji(newValue)
-                                        customEmoji = emoji
-                                        if !emoji.isEmpty {
-                                            imageBase64 = ""
-                                        }
-                                    }
-                                ))
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 10) {
-                                    ForEach(emojiSuggestions, id: \.self) { emoji in
-                                        Button {
-                                            customEmoji = InputSanitizer.cleanEmoji(emoji)
-                                            imageBase64 = ""
-                                        } label: {
-                                            Text(emoji)
-                                                .font(.system(size: 24))
-                                                .frame(width: 40, height: 40)
-                                                .background(Color.themeSurface)
-                                                .clipShape(RoundedRectangle(cornerRadius: 10))
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(L10n.text("Couleur de fond", "Background color"))
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                                
-                                HStack(spacing: 12) {
-                                    ForEach(Array(emojiColorPresets.enumerated()), id: \.offset) { _, color in
-                                        Button {
-                                            customEmojiBgHex = color.toHexString()
-                                        } label: {
-                                            Circle()
-                                                .fill(color)
-                                                .frame(width: 30, height: 30)
-                                                .overlay(
-                                                    Circle()
-                                                        .stroke(
-                                                            customEmojiBgHex == color.toHexString()
-                                                            ? Color.themeAccent : Color.clear,
-                                                            lineWidth: 2
-                                                        )
-                                                )
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.horizontal)
-                        .padding(.bottom)
-                    }
-                    .navigationTitle(L10n.text("Avatar Emoji", "Emoji Avatar"))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("OK") {
-                                if !customEmoji.isEmpty {
-                                    imageBase64 = ""
-                                }
-                                showEmojiEditor = false
-                            }
-                                .foregroundColor(.themeAccent)
-                        }
-                    }
-                }
-            }
-            .alert(L10n.text("Tout supprimer ?", "Delete everything?"), isPresented: $showDeleteAll) {
-                Button(L10n.text("Supprimer", "Delete"), role: .destructive) {
-                    showDeleteAll = false
-                    Task { @MainActor in
-                        await Task.yield()
-                        vm.clearAll()
-                    }
-                }
-                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
-            } message: {
-                Text(L10n.text("Cette action est irréversible.", "This action cannot be undone."))
-            }
-            .alert(L10n.text("Accès requis", "Access required"), isPresented: $showPhotoAccessAlert) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(photoAccessAlertMessage)
-            }
-            .alert(backupAlertTitle, isPresented: $showBackupError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(backupErrorMessage)
-            }
-            .alert(L10n.text("Récupérer cette sauvegarde ?", "Restore this backup?"), isPresented: $showImportConfirmation) {
-                Button(L10n.text("Remplacer", "Replace"), role: .destructive) {
-                    restorePendingBackup()
-                }
-                Button(L10n.text("Annuler", "Cancel"), role: .cancel) {
-                    pendingImportBackup = nil
-                }
-            } message: {
-                Text(importConfirmationMessage)
-            }
         }
+        .navigationTitle(L10n.text("Mes données", "My data"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var passcodeSetupSheet: some View {
@@ -551,30 +581,6 @@ struct ProfileView: View {
                     .disabled(newPasscode.count < AppPasscodeStore.minimumLength || confirmPasscode.isEmpty)
                 }
             }
-        }
-    }
-
-    private func requestPhotoLibraryAccessAndPresentPicker() {
-        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        switch status {
-        case .authorized, .limited:
-            presentPhotoPicker(sourceType: .photoLibrary)
-        case .notDetermined:
-            PHPhotoLibrary.requestAuthorization(for: .readWrite) { newStatus in
-                Task { @MainActor in
-                    handlePhotoLibraryAuthorization(newStatus)
-                }
-            }
-        case .denied, .restricted:
-            showPhotoAccessAlert(message: L10n.text(
-                "Autorise l’accès aux photos dans Réglages > Body X > Photos.",
-                "Allow photo access in Settings > Body X > Photos."
-            ))
-        @unknown default:
-            showPhotoAccessAlert(message: L10n.text(
-                "Impossible d’accéder à la photothèque pour le moment.",
-                "Unable to access the photo library right now."
-            ))
         }
     }
 
@@ -694,65 +700,6 @@ struct ProfileView: View {
         newPasscode = ""
         confirmPasscode = ""
         passcodeSetupError = ""
-    }
-
-    private func handlePhotoLibraryAuthorization(_ status: PHAuthorizationStatus) {
-        if status == .authorized || status == .limited {
-            presentPhotoPicker(sourceType: .photoLibrary)
-        } else {
-            showPhotoAccessAlert(message: L10n.text(
-                "Autorise l’accès aux photos dans Réglages > Body X > Photos.",
-                "Allow photo access in Settings > Body X > Photos."
-            ))
-        }
-    }
-
-    private func requestCameraAccessAndPresentPicker() {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            showPhotoAccessAlert(message: L10n.text(
-                "La caméra n’est pas disponible sur cet appareil.",
-                "The camera is not available on this device."
-            ))
-            return
-        }
-
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            presentPhotoPicker(sourceType: .camera)
-        case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
-                Task { @MainActor in
-                    if granted {
-                        presentPhotoPicker(sourceType: .camera)
-                    } else {
-                        showPhotoAccessAlert(message: L10n.text(
-                            "Autorise l’accès à la caméra dans Réglages > Body X > Appareil photo.",
-                            "Allow camera access in Settings > Body X > Camera."
-                        ))
-                    }
-                }
-            }
-        case .denied, .restricted:
-            showPhotoAccessAlert(message: L10n.text(
-                "Autorise l’accès à la caméra dans Réglages > Body X > Appareil photo.",
-                "Allow camera access in Settings > Body X > Camera."
-            ))
-        @unknown default:
-            showPhotoAccessAlert(message: L10n.text(
-                "Impossible d’accéder à la caméra pour le moment.",
-                "Unable to access the camera right now."
-            ))
-        }
-    }
-
-    private func presentPhotoPicker(sourceType: UIImagePickerController.SourceType) {
-        showPhotoSourceDialog = false
-        photoSourceType = sourceType
-
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            showPhotoPicker = true
-        }
     }
 
     private func showPhotoAccessAlert(message: String) {

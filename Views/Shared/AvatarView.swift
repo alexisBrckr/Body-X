@@ -1,4 +1,33 @@
 import SwiftUI
+import ImageIO
+
+/// Décodage prudent des photos : les avatars d'amis viennent d'un serveur, donc on refuse
+/// les fichiers démesurés ou aux dimensions déclarées absurdes (bombe de décompression).
+enum SafeImage {
+    private static let cache = NSCache<NSString, UIImage>()
+    private static let maxBytes = 400_000
+    private static let maxSide = 8_192
+
+    static func decode(base64: String, maxPixel: Int = 512) -> UIImage? {
+        guard !base64.isEmpty, base64.utf8.count <= maxBytes * 4 / 3 + 8 else { return nil }
+        let key = "\(base64.hashValue)-\(maxPixel)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let data = Data(base64Encoded: base64), data.count <= maxBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, w <= maxSide, h <= maxSide else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cg)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
 
 struct AvatarView: View {
     @AppStorage("settings.privacyMode") private var privacyMode = false
@@ -13,8 +42,7 @@ struct AvatarView: View {
     var respectsPrivacyMode: Bool = true
 
     private var uiImage: UIImage? {
-        guard let data = Data(base64Encoded: photoDataBase64), !photoDataBase64.isEmpty else { return nil }
-        return UIImage(data: data)
+        SafeImage.decode(base64: photoDataBase64)
     }
 
     private var shouldMaskIdentity: Bool {

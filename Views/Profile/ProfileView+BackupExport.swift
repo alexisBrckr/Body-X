@@ -16,11 +16,9 @@ extension ProfileView {
         do {
             let timestamp = backupFileTimestamp()
             let markdown = makeBackupMarkdown()
-            let noteURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("BodyX-Note-\(timestamp).md")
-            try markdown.write(to: noteURL, atomically: true, encoding: .utf8)
-
-            backupShareItems = [noteURL]
+            _ = timestamp
+            // Partagé comme texte (et non comme fichier) : « Notes » crée alors une vraie note lisible.
+            backupShareItems = [markdown]
             showBackupShareSheet = true
         } catch {
             showBackupAlert(
@@ -33,89 +31,79 @@ extension ProfileView {
         }
     }
 
+    private static let rule = "━━━━━━━━━━━━━━━━━━━━"
+
+    /// Note lisible, pensée pour s'afficher proprement dans Notes (texte brut, sans balises) :
+    /// titres en majuscules avec emoji, séparateurs, une carte par personne et par rencontre.
+    /// Les lignes « Libellé : valeur » restent identiques pour pouvoir réimporter la note.
     private func makeBackupMarkdown() -> String {
-        var sections: [String] = []
         let groups = backupPersonGroups()
+        var blocks: [String] = []
 
-        sections.append("""
-        \(L10n.text("# Sauvegarde Body X", "# Body X Backup"))
+        blocks.append([
+            L10n.text("BODY X · Mon journal", "BODY X · My journal"),
+            "\(L10n.text("Sauvegarde du", "Backup of")) \(backupDateText(Date(), includesTime: true))",
+            "",
+            "\(L10n.personCount(groups.count)) · \(L10n.encounterCount(vm.encounters.count))"
+        ].joined(separator: "\n"))
 
-        \(L10n.text("Créée le", "Created on")) \(backupDateText(Date(), includesTime: true)).
-
-        \(L10n.personCount(groups.count)) · \(L10n.encounterCount(vm.encounters.count))
-
-        \(L10n.text("Note lisible, organisée par personne.", "Readable note, organized by person."))
-        """)
-
-        sections.append(makeProfileBackupSection())
-        sections.append(makePeopleSummarySection(groups))
-
-        for (groupIndex, group) in groups.enumerated() {
-            sections.append(makePersonBackupSection(group, index: groupIndex + 1))
+        blocks.append(makeProfileBackupSection())
+        blocks.append(makePeopleSummarySection(groups))
+        for (index, group) in groups.enumerated() {
+            blocks.append(makePersonBackupSection(group, index: index + 1))
         }
-
-        return sections.joined(separator: "\n\n")
+        return blocks.joined(separator: "\n\n\(Self.rule)\n\n") + "\n"
     }
 
     private func makeProfileBackupSection() -> String {
-        var lines: [String] = [L10n.text("## Mon profil", "## My profile")]
-
+        var lines: [String] = [L10n.text("👤 MON PROFIL", "👤 MY PROFILE"), ""]
         appendReadableField(L10n.text("Prénom", "First name"), firstName, to: &lines)
         appendReadableField(L10n.text("Âge", "Age"), L10n.age(computedAge), to: &lines)
         appendReadableField(L10n.text("Genre", "Gender"), gender == "Non précisé" ? "" : profileGenderLabel(gender), to: &lines)
         appendReadableField(L10n.text("Ville", "City"), city, to: &lines)
         appendReadableTextBlock("Bio", bio, to: &lines)
-
         return lines.joined(separator: "\n")
     }
 
     private func makePeopleSummarySection(_ groups: [BackupPersonGroup]) -> String {
-        var lines: [String] = [L10n.text("## Vue d’ensemble", "## Overview")]
-
+        var lines: [String] = [L10n.text("📋 VUE D’ENSEMBLE", "📋 OVERVIEW"), ""]
         for (index, group) in groups.enumerated() {
-            var summary = "\(index + 1). \(group.displayName)"
-            summary += " - \(L10n.encounterCount(group.encounters.count))"
-            summary += " - \(backupPeriodText(for: group.encounters))"
+            var parts = [L10n.encounterCount(group.encounters.count), backupPeriodText(for: group.encounters)]
             let city = primaryCityText(for: group.encounters)
-            if city != "—" {
-                summary += " - \(city)"
-            }
-            lines.append(summary)
+            if city != "—" { parts.append(city) }
+            lines.append("\(index + 1). \(group.displayName) — \(parts.joined(separator: " · "))")
         }
-
         return lines.joined(separator: "\n")
     }
 
     private func makePersonBackupSection(_ group: BackupPersonGroup, index: Int) -> String {
         var lines: [String] = []
-        lines.append("## \(index). \(group.displayName)")
-        lines.append("\(L10n.text("Rencontres", "Encounters")) : \(group.encounters.count)")
-        lines.append("\(L10n.text("Période", "Period")) : \(backupPeriodText(for: group.encounters))")
-
+        lines.append("💫 \(index). \(group.displayName.uppercased())")
+        lines.append("\(L10n.encounterCount(group.encounters.count)) · \(backupPeriodText(for: group.encounters))")
+        lines.append("")
         appendReadableField("Types", backupTypeSummary(for: group.encounters), to: &lines)
         appendReadableField(L10n.text("Contextes", "Contexts"), backupContextSummary(for: group.encounters), to: &lines)
         appendReadableField(L10n.text("Villes", "Cities"), backupFrequencySummary(group.encounters.map(\.city)), to: &lines)
-        lines.append("")
 
         for (encounterIndex, encounter) in group.encounters.enumerated() {
+            lines.append("")
             lines.append(makeEncounterBackupSection(encounter, index: encounterIndex + 1))
         }
-
         return lines.joined(separator: "\n")
     }
 
     private func makeEncounterBackupSection(_ encounter: Encounter, index: Int) -> String {
         var lines: [String] = []
-        lines.append(L10n.text("### Rencontre \(index)", "### Encounter \(index)"))
+        lines.append(L10n.text("▸ Rencontre \(index)", "▸ Encounter \(index)"))
         lines.append("\(L10n.text("Date", "Date")) : \(backupDateText(encounter.date))")
         appendReadableField(L10n.text("Lieu", "Location"), backupLocationText(for: encounter), to: &lines)
         appendReadableField(L10n.text("Afficher sur la map", "Show on map"), yesNo(encounter.pinOnMap), to: &lines)
         appendReadableField(L10n.text("Coordonnées", "Coordinates"), backupCoordinateText(for: encounter), to: &lines)
 
         let headline = backupEncounterHeadline(for: encounter)
-        if !headline.isEmpty {
-            lines.append("\(L10n.text("Résumé", "Summary")) : \(headline)")
-        }
+        if !headline.isEmpty { lines.append("\(L10n.text("Résumé", "Summary")) : \(headline)") }
+        let scores = backupCriteriaText(for: encounter)
+        if !scores.isEmpty { lines.append("\(L10n.text("Notes", "Ratings")) : \(scores)") }
 
         appendReadableField(L10n.text("Prénom ou surnom", "First name or nickname"), encounter.firstName, to: &lines)
         appendReadableField(L10n.text("Âge", "Age"), encounter.age.map { L10n.age($0) } ?? "", to: &lines)
@@ -123,8 +111,16 @@ extension ProfileView {
         appendReadableField("Green flags", backupListText(encounter.greenFlags), to: &lines)
         appendReadableField("Red flags", backupListText(encounter.redFlags), to: &lines)
         appendReadableTextBlock(L10n.text("Mémo", "Memo"), encounter.note, to: &lines)
-
         return lines.joined(separator: "\n")
+    }
+
+    /// « ⭐️ Globale 8/10 · 😍 Beauté 7/10 » : les notes par critère, dans l'ordre du catalogue.
+    private func backupCriteriaText(for encounter: Encounter) -> String {
+        guard let scores = encounter.criteria else { return "" }
+        return RatingCriterion.allCases.compactMap { criterion -> String? in
+            guard let value = scores[criterion.rawValue], value > 0 else { return nil }
+            return "\(criterion.emoji) \(criterion.title) \(RatingScale.number(value))/10"
+        }.joined(separator: " · ")
     }
 
     private func backupEncounterHeadline(for encounter: Encounter) -> String {
@@ -138,7 +134,7 @@ extension ProfileView {
             parts.append(context.localizedName)
         }
         if encounter.rating > 0 {
-            parts.append("\(RatingScale.formatted(encounter.rating))/5")
+            parts.append("\(RatingScale.formatted(encounter.rating))/10")
         }
         if let outcome = encounter.outcome {
             parts.append(outcome.localizedName)
@@ -182,7 +178,7 @@ extension ProfileView {
 
         let quoted = clean
             .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "> \($0)" }
+            .map { "│ \($0)" }
             .joined(separator: "\n")
 
         lines.append("\(label) :\n\(quoted)")
