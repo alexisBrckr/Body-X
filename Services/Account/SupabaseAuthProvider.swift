@@ -64,6 +64,8 @@ actor SupabaseAuthProvider: AuthProvider {
             URLQueryItem(name: "code_challenge", value: OAuthPKCE.challenge(for: verifier)),
             URLQueryItem(name: "code_challenge_method", value: "s256"),
         ]
+        // Google réutilise sinon silencieusement le dernier compte ouvert dans Safari : on force le choix du compte.
+        if provider == "google" { components?.queryItems?.append(URLQueryItem(name: "prompt", value: "select_account")) }
         guard let authorizeURL = components?.url else { throw AccountError.unknown }
         let callback = try await authenticate(authorizeURL)
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
