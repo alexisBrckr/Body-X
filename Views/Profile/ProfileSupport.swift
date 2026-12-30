@@ -107,7 +107,7 @@ struct PrivacyPolicyView: View {
             Section {
                 Text(L10n.text("Politique de confidentialité de BodyX", "BodyX Privacy Policy"))
                     .font(.headline)
-                PrivacyPolicyText(L10n.text("Dernière mise à jour : 17 décembre 2026", "Last updated: December 17, 2026"))
+                PrivacyPolicyText(L10n.text("Dernière mise à jour : 30 décembre 2026", "Last updated: December 30, 2026"))
                     .foregroundColor(.secondary)
             }
 
@@ -171,18 +171,22 @@ struct PrivacyPolicyView: View {
                 ))
             }
 
-            Section(L10n.text("4. Amis et statistiques partagées", "4. Friends and shared statistics")) {
+            Section(L10n.text("4. Amis, statistiques et carte partagées", "4. Friends, shared statistics and map")) {
                 PrivacyPolicyText(L10n.text(
                     "Pour utiliser la section Amis, vous créez un profil avec un pseudo, un nom affiché et, si vous le souhaitez, une photo. Ces informations sont visibles par les personnes qui vous trouvent par la recherche ou qui vous envoient une demande.",
                     "To use the Friends section, you create a profile with a username, a display name and, if you wish, a photo. This information is visible to people who find you through search or send you a request."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "Vous choisissez les statistiques agrégées (par exemple un nombre total ou une note moyenne) que vous partagez. Elles ne sont visibles que par les personnes que vous avez acceptées. Aucun prénom, lieu, date ni détail de rencontre n’est jamais partagé.",
-                    "You choose which aggregate statistics (for example a total count or an average rating) you share. They are only visible to people you have accepted. No first name, place, date or encounter detail is ever shared."
+                    "Rien n’est partagé par défaut. Pour chaque personne qui vous suit, vous choisissez séparément les statistiques agrégées (par exemple un nombre total ou une note moyenne) et, si vous le souhaitez, votre carte. Seules les personnes que vous avez acceptées voient ce que vous avez choisi pour elles. Aucun prénom, note, photo ni détail de rencontre n’est jamais partagé.",
+                    "Nothing is shared by default. For each person who follows you, you separately choose which aggregate statistics (for example a total count or an average rating) and, if you wish, your map. Only people you have accepted see what you chose for them. No first name, rating, photo or encounter detail is ever shared."
                 ))
                 PrivacyPolicyText(L10n.text(
-                    "Vous pouvez refuser une demande, retirer un abonné, arrêter de partager une statistique ou supprimer votre compte à tout moment.",
-                    "You can decline a request, remove a follower, stop sharing a statistic or delete your account at any time."
+                    "Carte partagée : si vous la partagez avec une personne, elle voit l’ensemble de votre carte, avec la position exacte de chaque lieu, le type de rencontre, le mois et la ville. Ces informations sont envoyées à nos serveurs sans chiffrement de bout en bout (contrairement à votre journal), afin que la personne puisse les consulter. Elles sont supprimées dès que vous arrêtez de partager votre carte avec tout le monde, ou en cas de désabonnement, de blocage ou de suppression de compte.",
+                    "Shared map: if you share it with someone, they see your whole map, with the exact position of each place, the type of encounter, the month and the city. This information is sent to our servers without end-to-end encryption (unlike your journal) so that the person can view it. It is deleted as soon as you stop sharing your map with everyone, or if you are unfollowed, blocked or delete your account."
+                ))
+                PrivacyPolicyText(L10n.text(
+                    "Vous pouvez refuser une demande, retirer un abonné, arrêter de partager une statistique ou votre carte, ou supprimer votre compte à tout moment.",
+                    "You can decline a request, remove a follower, stop sharing a statistic or your map, or delete your account at any time."
                 ))
             }
 
