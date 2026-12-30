@@ -22,14 +22,9 @@ extension ProfileView {
         }
 
         do {
-            let timestamp = backupFileTimestamp()
-            let transferFile = makeTransferFile()
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(transferFile)
-            let fileURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("BodyX-Backup-\(timestamp).json")
-            try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
+            let fileURL = try BodyXTransferFile
+                .current(persons: vm.persons, encounters: vm.encounters)
+                .writeTemporaryBackup(timestamp: backupFileTimestamp())
 
             backupShareItems = [fileURL]
             showBackupShareSheet = true
@@ -42,34 +37,6 @@ extension ProfileView {
                 )
             )
         }
-    }
-
-    private func makeTransferFile() -> BodyXTransferFile {
-        BodyXTransferFile(
-            version: 2,
-            createdAt: Date(),
-            profile: BodyXTransferProfile(
-                firstName: firstName,
-                birthDateTimestamp: birthDateTimestamp,
-                gender: gender,
-                city: city,
-                bio: bio,
-                imageBase64: imageBase64,
-                customEmoji: customEmoji,
-                customEmojiBgHex: customEmojiBgHex,
-                languageRaw: languageRaw,
-                theme: theme
-            ),
-            persons: vm.persons,
-            encounters: vm.encounters.map(normalizedEncounterForExport)
-        )
-    }
-
-    private func normalizedEncounterForExport(_ encounter: Encounter) -> Encounter {
-        var normalizedEncounter = encounter
-        normalizedEncounter.type = encounter.primaryType
-        normalizedEncounter.types = encounter.encounterTypes
-        return normalizedEncounter
     }
 
     func handleBackupImport(_ result: Result<[URL], Error>) {

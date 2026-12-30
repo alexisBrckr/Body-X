@@ -8,12 +8,13 @@ nonisolated struct SupabaseSocialStore: SocialStore {
     private func profile(_ row: [String: Any]) -> SocialProfile? {
         guard let id = uuid(row["user_id"]), let username = row["username"] as? String else { return nil }
         return SocialProfile(userID: id, username: username, displayName: row["display_name"] as? String ?? "",
-                             avatar: (row["avatar"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+                             avatar: (row["avatar"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                             bio: (row["bio"] as? String).flatMap { $0.isEmpty ? nil : $0 })
     }
 
     func myProfile(userID: UUID) async throws -> SocialProfile? {
         let rows = try await rest.rows("GET", "/rest/v1/profiles",
-                                       query: "select=user_id,username,display_name,avatar&user_id=eq.\(userID.uuidString.lowercased())")
+                                       query: "select=user_id,username,display_name,avatar,bio&user_id=eq.\(userID.uuidString.lowercased())")
         return rows.first.flatMap(profile)
     }
 
@@ -26,10 +27,11 @@ nonisolated struct SupabaseSocialStore: SocialStore {
         catch SyncError.server { throw SocialError.usernameInvalid }
     }
 
-    func updateProfile(userID: UUID, displayName: String, avatar: String?) async throws {
+    func updateProfile(userID: UUID, displayName: String, avatar: String?, bio: String?) async throws {
         _ = try await rest.request("PATCH", "/rest/v1/profiles",
                                    query: "user_id=eq.\(userID.uuidString.lowercased())",
-                                   body: ["display_name": displayName as Any, "avatar": (avatar as Any?) ?? NSNull()] as [String: Any])
+                                   body: ["display_name": displayName as Any, "avatar": (avatar as Any?) ?? NSNull(),
+                                          "bio": (bio as Any?) ?? NSNull()] as [String: Any])
     }
 
     func relations(userID: UUID) async throws -> (following: [FollowRelation], followers: [FollowRelation]) {
@@ -44,7 +46,7 @@ nonisolated struct SupabaseSocialStore: SocialStore {
         if !others.isEmpty {
             let list = others.map { $0.uuidString.lowercased() }.joined(separator: ",")
             for row in try await rest.rows("GET", "/rest/v1/profiles",
-                                           query: "select=user_id,username,display_name,avatar&user_id=in.(\(list))") {
+                                           query: "select=user_id,username,display_name,avatar,bio&user_id=in.(\(list))") {
                 if let p = profile(row) { profiles[p.userID] = p }
             }
         }
@@ -88,20 +90,24 @@ nonisolated struct SupabaseSocialStore: SocialStore {
                                    query: "or=(and(follower_id.eq.\(m),followee_id.eq.\(o)),and(follower_id.eq.\(o),followee_id.eq.\(m)))")
     }
 
+    private static func date(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+    }
+
     func stats(of userIDs: [UUID]) async throws -> [UUID: SharedStats] {
         guard !userIDs.isEmpty else { return [:] }
-        let list = userIDs.map { $0.uuidString.lowercased() }.joined(separator: ",")
+        let list = userIDs.map { $0.uuidString.lowercased() }
         var out: [UUID: SharedStats] = [:]
-        for row in try await rest.rows("GET", "/rest/v1/shared_stats", query: "select=user_id,stats,updated_at&user_id=in.(\(list))") {
-            if let id = uuid(row["user_id"]), let json = row["stats"] as? [String: Any] {
-                var stats = SharedStats(json: json)
-                if let text = row["updated_at"] as? String {
-                    let formatter = ISO8601DateFormatter()
-                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                    stats.updatedAt = formatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
-                }
-                out[id] = stats
-            }
+        // Le serveur ne rend que ce que chaque personne a choisi de partager avec moi.
+        for row in try await rest.rows("POST", "/rest/v1/rpc/friend_stats", body: ["ids": list]) {
+            guard let id = uuid(row["user_id"]) else { continue }
+            var stats = SharedStats(json: row["stats"] as? [String: Any] ?? [:])
+            stats.updatedAt = Self.date(row["updated_at"] as? String)
+            stats.hasMap = row["has_map"] as? Bool ?? false
+            out[id] = stats
         }
         return out
     }
@@ -115,6 +121,46 @@ nonisolated struct SupabaseSocialStore: SocialStore {
         _ = try await rest.request("POST", "/rest/v1/shared_stats", query: "on_conflict=user_id",
                                    body: [["user_id": id, "stats": stats.json]],
                                    prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func grants(owner: UUID) async throws -> [UUID: ShareGrant] {
+        var out: [UUID: ShareGrant] = [:]
+        for row in try await rest.rows("GET", "/rest/v1/share_grants",
+                                       query: "select=viewer_id,stats,map&owner_id=eq.\(owner.uuidString.lowercased())") {
+            guard let viewer = uuid(row["viewer_id"]) else { continue }
+            let keys = (row["stats"] as? [String] ?? []).compactMap(StatKey.init(rawValue:))
+            out[viewer] = ShareGrant(stats: Set(keys), map: row["map"] as? Bool ?? false)
+        }
+        return out
+    }
+
+    func setGrant(owner: UUID, viewer: UUID, grant: ShareGrant) async throws {
+        let o = owner.uuidString.lowercased(), v = viewer.uuidString.lowercased()
+        if grant.isEmpty {
+            _ = try await rest.request("DELETE", "/rest/v1/share_grants", query: "owner_id=eq.\(o)&viewer_id=eq.\(v)")
+            return
+        }
+        _ = try await rest.request("POST", "/rest/v1/share_grants", query: "on_conflict=owner_id,viewer_id",
+                                   body: [["owner_id": o, "viewer_id": v,
+                                           "stats": grant.stats.map(\.rawValue).sorted(), "map": grant.map]],
+                                   prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func publishMap(_ points: [SharedMapPoint]?, owner: UUID) async throws {
+        let id = owner.uuidString.lowercased()
+        guard let points else {
+            _ = try await rest.request("DELETE", "/rest/v1/shared_map", query: "owner_id=eq.\(id)")
+            return
+        }
+        _ = try await rest.request("POST", "/rest/v1/shared_map", query: "on_conflict=owner_id",
+                                   body: [["owner_id": id, "points": points.map(\.json)]],
+                                   prefer: "resolution=merge-duplicates,return=minimal")
+    }
+
+    func friendMap(of owner: UUID) async throws -> SharedMap? {
+        let rows = try await rest.rows("POST", "/rest/v1/rpc/friend_map", body: ["target": owner.uuidString.lowercased()])
+        guard let row = rows.first, let raw = row["points"] as? [[String: Any]] else { return nil }
+        return SharedMap(points: raw.compactMap(SharedMapPoint.init(json:)), updatedAt: Self.date(row["updated_at"] as? String))
     }
 
     func block(target: UUID) async throws {

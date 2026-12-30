@@ -6,6 +6,8 @@ import Security
 /// Connexion, création de compte et mot de passe oublié dans une seule feuille.
 struct AccountAuthSheet: View {
     @EnvironmentObject private var session: SessionCoordinator
+    @EnvironmentObject private var vm: EncounterViewModel
+    @EnvironmentObject private var sync: SyncCoordinator
     @Environment(\.dismiss) private var dismiss
 
     private enum Mode { case signIn, signUp, forgotPassword }
@@ -18,6 +20,11 @@ struct AccountAuthSheet: View {
     @State private var errorMessage: String?
     @State private var infoMessage: String?
     @State private var appleNonce = ""
+    // Changement de compte sur un appareil dont le journal appartient à un autre compte.
+    @State private var backupItems: [Any] = []
+    @State private var showBackupShare = false
+    @State private var didBackup = false
+    @State private var showEraseConfirm = false
     @FocusState private var focusedField: Field?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -39,6 +46,9 @@ struct AccountAuthSheet: View {
     private var authForm: some View {
         ZStack(alignment: .topTrailing) {
             Color.themeBlack.ignoresSafeArea()
+            RadialGradient(colors: [Color.themeViolet.opacity(0.22), .clear],
+                           center: .top, startRadius: 10, endRadius: 420)
+                .ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 22) {
                     hero
@@ -102,6 +112,7 @@ struct AccountAuthSheet: View {
                     }
 
                     if let errorMessage { notice(errorMessage, color: .red, icon: "exclamationmark.circle.fill") }
+                    if journalConflict { switchAccountBox }
                     if let infoMessage { notice(infoMessage, color: .themeAccent, icon: "envelope.badge.fill") }
 
                     Button {
@@ -152,20 +163,25 @@ struct AccountAuthSheet: View {
 
     private var hero: some View {
         VStack(spacing: 14) {
-            Image(systemName: "flame.fill")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 76, height: 76)
-                .background(LinearGradient(colors: [.themeAccent, .themePink],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: .themeAccent.opacity(0.35), radius: 18, y: 8)
-            Text(title).font(.system(size: 30, weight: .bold, design: .rounded))
+            Image("BodyXLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 92, height: 92)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color.themeSilver.opacity(0.35), lineWidth: 1))
+                .shadow(color: Color.themeViolet.opacity(0.45), radius: 24, y: 10)
+            VStack(spacing: 6) {
+                Text("BODY X")
+                    .font(.system(size: 13, weight: .black, design: .rounded))
+                    .tracking(3).foregroundColor(.themeSilver)
+                Text(title).font(.system(size: 30, weight: .bold, design: .rounded))
+            }
             Text(subtitle)
                 .font(.subheadline).foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
         }
-        .padding(.bottom, 4)
+        .padding(.top, 18).padding(.bottom, 6)
     }
 
     private var orDivider: some View {
@@ -183,6 +199,99 @@ struct AccountAuthSheet: View {
             .background(Color.themeSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(Color.secondary.opacity(0.18), lineWidth: 1))
+    }
+
+    // MARK: Changement de compte
+
+    private var journalConflict: Bool {
+        errorMessage == AccountError.journalLinkedToAnotherAccount.localizedMessage
+    }
+
+    private var journalIsEmpty: Bool { vm.encounters.isEmpty && vm.persons.isEmpty }
+
+    private var switchAccountBox: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("Utiliser un autre compte sur cet appareil", "Use another account on this device"))
+                .font(.subheadline.weight(.semibold))
+            Text(journalIsEmpty
+                 ? L10n.text("Le journal de cet appareil est vide : tu peux passer à l'autre compte.",
+                             "This device's journal is empty: you can switch to the other account.")
+                 : L10n.text("1. Sauvegarde le journal dans un fichier. 2. Efface-le de cet appareil. Le journal du premier compte reste sur le serveur s'il y est synchronisé ; il n'est jamais supprimé là-bas.",
+                             "1. Back the journal up to a file. 2. Erase it from this device. The first account's journal stays on the server if it is synced; it is never deleted there."))
+                .font(.footnote).foregroundColor(.secondary)
+            if !journalIsEmpty {
+                Button {
+                    do {
+                        let url = try BodyXTransferFile
+                            .current(persons: vm.persons, encounters: vm.encounters)
+                            .writeTemporaryBackup(timestamp: ISO8601DateFormatter().string(from: Date()))
+                        backupItems = [url]
+                        showBackupShare = true
+                    } catch {
+                        errorMessage = L10n.text("Impossible de créer la sauvegarde. Rien n'a été effacé.",
+                                                 "Could not create the backup. Nothing was erased.")
+                    }
+                } label: {
+                    Label(didBackup ? L10n.text("Sauvegarder à nouveau", "Back up again")
+                                    : L10n.text("1. Sauvegarder le journal", "1. Back up the journal"),
+                          systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+            }
+            Button(role: .destructive) {
+                showEraseConfirm = true
+            } label: {
+                Label(journalIsEmpty ? L10n.text("Passer à l'autre compte", "Switch account")
+                                     : L10n.text("2. Effacer le journal de cet appareil", "2. Erase this device's journal"),
+                      systemImage: "trash")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!journalIsEmpty && !didBackup)
+        }
+        .padding(12)
+        .background(Color.themeAccent.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .sheet(isPresented: $showBackupShare, onDismiss: { backupItems = [] }) {
+            if !backupItems.isEmpty {
+                ActivityShareSheet(activityItems: backupItems) { completed in
+                    if completed { didBackup = true }
+                }
+            }
+        }
+        .confirmationDialog(
+            L10n.text("Effacer le journal de cet appareil ?", "Erase this device's journal?"),
+            isPresented: $showEraseConfirm, titleVisibility: .visible
+        ) {
+            Button(L10n.text("Effacer et changer de compte", "Erase and switch account"), role: .destructive) {
+                eraseJournalAndUnlink()
+            }
+            Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Vérifie que le fichier de sauvegarde est bien enregistré (Fichiers, AirDrop…). Rien n'est supprimé sur le serveur.",
+                           "Make sure the backup file is saved (Files, AirDrop…). Nothing is deleted on the server."))
+        }
+    }
+
+    private func eraseJournalAndUnlink() {
+        let previousUID = session.linkedAccountUID
+        guard vm.eraseJournalForAccountSwitch() else {
+            errorMessage = L10n.text("L'effacement a échoué. Ton journal n'a pas été modifié.",
+                                     "Erasing failed. Your journal was not changed.")
+            return
+        }
+        BodyXTransferFile.profileDefaultsKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        // L'ancien compte repartira d'un état vierge s'il revient : aucune suppression n'est envoyée.
+        if let previousUID { sync.resetSyncState(uid: previousUID) }
+        do {
+            try session.unlinkJournalAfterLocalErase()
+            didBackup = false
+            errorMessage = nil
+            infoMessage = L10n.text("Journal effacé de cet appareil. Connecte-toi avec l'autre compte.",
+                                    "Journal erased from this device. Sign in with the other account.")
+        } catch {
+            errorMessage = AccountError.unknown.localizedMessage
+        }
     }
 
     private func notice(_ text: String, color: Color, icon: String) -> some View {

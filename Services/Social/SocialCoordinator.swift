@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 import Combine
 import UserNotifications
 
@@ -19,9 +20,10 @@ final class SocialCoordinator: ObservableObject {
     @Published private(set) var searchFailed = false
     @Published private(set) var loadFailed = false
     func dismissError() { errorMessage = nil }
-    @Published var sharing: SharingPreferences {
-        didSet { saveSharing(); Task { await publishStats() } }
-    }
+    /// Ce que je partage avec chacun de mes abonnés (clé : l'abonné). Aucune entrée = rien de partagé.
+    @Published private(set) var grants: [UUID: ShareGrant] = [:]
+    private var grantTasks: [UUID: Task<Void, Never>] = [:]
+    private var lastMapSignature: Int?
 
     private let session: SessionCoordinator
     private let journal: EncounterViewModel
@@ -37,26 +39,19 @@ final class SocialCoordinator: ObservableObject {
         self.journal = journal
         self.defaults = defaults
         self.makeStore = makeStore
-        if let data = defaults.data(forKey: "social.sharing"),
-           let saved = try? JSONDecoder().decode(SharingPreferences.self, from: data) { sharing = saved }
-        else { sharing = SharingPreferences() }
-
         session.$state.sink { [weak self] state in self?.sessionChanged(state) }.store(in: &cancellables)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { [weak self] _ in Task { await self?.reconcileAvatar() } }.store(in: &cancellables)
         journal.$encounters.dropFirst().debounce(for: .seconds(5), scheduler: RunLoop.main)
-            .sink { [weak self] _ in Task { await self?.publishStats() } }.store(in: &cancellables)
-    }
-
-    private func saveSharing() {
-        if let data = try? JSONEncoder().encode(sharing) { defaults.set(data, forKey: "social.sharing") }
+            .sink { [weak self] _ in Task { await self?.publishStats(); await self?.publishMap() } }.store(in: &cancellables)
     }
 
     private func sessionChanged(_ state: SessionState) {
         guard case .signedIn(let account) = state, let id = UUID(uuidString: account.uid) else {
             me = nil; store = nil; profile = nil; isLoaded = false
-            following = []; followers = []; blocked = []; results = []; friendStats = [:]
+            following = []; followers = []; blocked = []; results = []; friendStats = [:]; grants = [:]
+            lastMapSignature = nil
             loadFailed = false; errorMessage = nil
             return
         }
@@ -80,6 +75,9 @@ final class SocialCoordinator: ObservableObject {
                 self.notifyAboutChanges(rel.followers, rel.following)
                 // Tolérant : si la liste des blocages est indisponible, le reste de l'écran continue de fonctionner.
                 if let ids = try? await store.blockedIDs(me: me) { self.blocked = self.blockedProfiles(ids) }
+                // Tolérant : sans droits chargés, on n'écrase rien.
+                if let loaded = try? await store.grants(owner: me) { self.grants = loaded }
+                await self.migrateLegacySharingIfNeeded(followers: rel.followers)
                 let accepted = rel.following.filter { $0.status == .accepted }.map(\.profile.userID)
                 self.friendStats = try await store.stats(of: accepted)
             }
@@ -88,6 +86,7 @@ final class SocialCoordinator: ObservableObject {
         if !isLoaded { loadFailed = true }
         await reconcileAvatar()
         await publishStats()
+        await publishMap()
     }
 
     // MARK: Notifications (locales)
@@ -247,11 +246,13 @@ final class SocialCoordinator: ObservableObject {
         await refresh()
     }
 
-    /// Modifie le nom affiché (la photo est gérée par `reconcileAvatar`).
-    func updateDisplayName(_ displayName: String) async {
+    /// Modifie le nom affiché et la bio (la photo est gérée par `reconcileAvatar`).
+    func updateProfileText(displayName: String, bio: String) async {
         guard let store, let me, let current = profile else { return }
         let name = String(displayName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
-        await run { try await store.updateProfile(userID: me, displayName: name, avatar: current.avatar) }
+        let cleanBio = String(bio.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+        await run { try await store.updateProfile(userID: me, displayName: name, avatar: current.avatar,
+                                                  bio: cleanBio.isEmpty ? nil : cleanBio) }
         await refresh()
     }
 
@@ -271,10 +272,12 @@ final class SocialCoordinator: ObservableObject {
         let localChanged = last != nil ? local != last : !local.isEmpty
         if localChanged {
             do {
-                try await store.updateProfile(userID: me, displayName: current.displayName, avatar: local.isEmpty ? nil : local)
+                try await store.updateProfile(userID: me, displayName: current.displayName,
+                                              avatar: local.isEmpty ? nil : local, bio: current.bio)
                 defaults.set(local, forKey: "social.lastAvatar")
                 profile = SocialProfile(userID: current.userID, username: current.username,
-                                        displayName: current.displayName, avatar: local.isEmpty ? nil : local)
+                                        displayName: current.displayName, avatar: local.isEmpty ? nil : local,
+                                        bio: current.bio)
             } catch { /* nouvel essai à la prochaine synchro */ }
         } else {
             AvatarCodec.apply(server, to: defaults)
@@ -282,12 +285,63 @@ final class SocialCoordinator: ObservableObject {
         }
     }
 
-    func setSharing(_ key: StatKey, _ on: Bool) {
-        if on { sharing.enabled.insert(key) } else { sharing.enabled.remove(key) }
+    // MARK: Partage ami par ami
+
+    /// Mes abonnés acceptés : les seules personnes avec qui je peux partager.
+    var viewers: [SocialProfile] {
+        followers.filter { $0.status == .accepted }.map(\.profile)
     }
 
-    func setAllSharing(_ on: Bool) {
-        sharing.enabled = on ? Set(StatKey.allCases) : []
+    func grant(for viewer: UUID) -> ShareGrant { grants[viewer] ?? ShareGrant() }
+
+    /// Nombre d'amis qui voient ma carte.
+    var mapViewerCount: Int { viewers.filter { grant(for: $0.userID).map }.count }
+
+    /// Modifie ce que je partage avec un ami. Appliqué tout de suite à l'écran, envoyé au serveur
+    /// après une courte attente (plusieurs interrupteurs de suite = un seul envoi).
+    func setGrant(_ grant: ShareGrant, for viewer: UUID) {
+        guard followers.contains(where: { $0.profile.userID == viewer && $0.status == .accepted }) else { return }
+        grants[viewer] = grant.isEmpty ? nil : grant
+        grantTasks[viewer]?.cancel()
+        grantTasks[viewer] = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled, let self, let store = self.store, let me = self.me else { return }
+            let wanted = self.grant(for: viewer)
+            // Le droit existe d'abord côté serveur, puis seulement on publie (et inversement pour retirer).
+            if await self.run({ try await store.setGrant(owner: me, viewer: viewer, grant: wanted) }) {
+                await self.publishStats()
+                await self.publishMap()
+            }
+            self.grantTasks[viewer] = nil
+        }
+    }
+
+    /// Reprend pour `viewer` exactement ce que je partage avec `source`.
+    /// Même réglage pour tous mes abonnés actuels (les futurs abonnés ne reçoivent rien par défaut).
+    func applyGrantToAllViewers(_ grant: ShareGrant) {
+        for viewer in viewers { setGrant(grant, for: viewer.userID) }
+    }
+
+    func copyGrant(from source: UUID, to viewer: UUID) {
+        setGrant(grant(for: source), for: viewer)
+    }
+
+    /// 2.1 : un seul réglage pour tous. On le reprend une fois pour les abonnés actuels, qui voyaient déjà ces chiffres.
+    private func migrateLegacySharingIfNeeded(followers: [FollowRelation]) async {
+        guard !defaults.bool(forKey: "social.grantsMigrated"), let store, let me else { return }
+        guard let data = defaults.data(forKey: "social.sharing"),
+              let legacy = try? JSONDecoder().decode(SharingPreferences.self, from: data), legacy.isAnyOn else {
+            defaults.set(true, forKey: "social.grantsMigrated"); return
+        }
+        var all = true
+        for relation in followers where relation.status == .accepted {
+            let id = relation.profile.userID
+            guard grants[id] == nil else { continue }
+            let grant = ShareGrant(stats: legacy.enabled, map: false)
+            do { try await store.setGrant(owner: me, viewer: id, grant: grant); grants[id] = grant }
+            catch { all = false }
+        }
+        if all { defaults.set(true, forKey: "social.grantsMigrated") }
     }
 
     /// Valeur actuelle de chaque statistique, calculée sur le journal local.
@@ -313,14 +367,64 @@ final class SocialCoordinator: ObservableObject {
         return out
     }
 
-    /// Publie les statistiques choisies (rien du tout si tout est désactivé : la ligne est supprimée).
+    /// Publie les statistiques qu'au moins un ami peut voir (le serveur filtre ensuite ami par ami).
+    /// Rien du tout si aucun droit : la ligne est supprimée.
     func publishStats() async {
         guard let store, let me, profile != nil else { return }
         guard journal.syncSnapshot() != nil else { return }
-        let stats: SharedStats? = sharing.isAnyOn
-            ? SharedStats(values: currentValues().filter { sharing.enabled.contains($0.key) })
-            : nil
+        let union = grants.values.reduce(into: Set<StatKey>()) { $0.formUnion($1.stats) }
+        let stats: SharedStats? = union.isEmpty
+            ? nil
+            : SharedStats(values: currentValues().filter { union.contains($0.key) })
         try? await store.publish(stats, userID: me)
+    }
+
+    // MARK: Carte partagée
+
+    private static let monthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "yyyy-MM"
+        return f
+    }()
+
+    /// Ma carte telle que mes amis la voient : position, type, mois et ville. Jamais de prénom, note, photo ni adresse.
+    func mapPointsForSharing() -> [SharedMapPoint] {
+        journal.mappableEncounters.compactMap { encounter in
+            guard let coordinate = encounter.coordinate else { return nil }
+            let types = encounter.encounterTypes.compactMap { type -> MapPointType? in
+                switch type {
+                case .body: return .body
+                case .kiss: return .kiss
+                case .preli: return .preli
+                }
+            }
+            guard !types.isEmpty else { return nil }
+            return SharedMapPoint(latitude: coordinate.latitude, longitude: coordinate.longitude, types: types,
+                                  month: Self.monthFormatter.string(from: encounter.date),
+                                  city: encounter.city.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    /// Publie ma carte si au moins un ami y a droit ; sinon la supprime du serveur.
+    func publishMap() async {
+        guard let store, let me, profile != nil else { return }
+        guard journal.syncSnapshot() != nil else { return }
+        let anyone = grants.values.contains { $0.map }
+        let points = anyone ? mapPointsForSharing() : nil
+        var hasher = Hasher()
+        hasher.combine(points?.count ?? -1)
+        for point in points ?? [] { hasher.combine(point.id); hasher.combine(point.city) }
+        let signature = hasher.finalize()
+        guard signature != lastMapSignature else { return }
+        if (try? await store.publishMap(points, owner: me)) != nil { lastMapSignature = signature }
+    }
+
+    /// La carte qu'un ami partage avec moi (nil si elle ne l'est pas ou plus).
+    func loadFriendMap(_ friend: UUID) async -> SharedMap? {
+        guard let store else { return nil }
+        return try? await store.friendMap(of: friend)
     }
 
     @discardableResult

@@ -176,7 +176,8 @@ private struct FriendsHome: View {
 
                 ProfileHeader(profile: social.profile, followers: acceptedFollowers.count,
                               following: social.following.filter { $0.status == .accepted }.count,
-                              sharedCount: social.sharing.enabled.count,
+                              sharedWith: social.viewers.filter { !social.grant(for: $0.userID).isEmpty }.count,
+                              mapViewers: social.mapViewerCount,
                               onEdit: { showEdit = true }, onShare: { showSharing = true })
 
                 if searchText.trimmingCharacters(in: .whitespaces).count >= 1 {
@@ -226,7 +227,7 @@ private struct FriendsHome: View {
             }
         }
         .moderationDialogs($moderation)
-        .sheet(isPresented: $showSharing) { SharingSettingsView() }
+        .sheet(isPresented: $showSharing) { SharingOverviewView() }
         .sheet(isPresented: $showEdit) { EditProfileView() }
     }
 
@@ -287,11 +288,12 @@ private struct FriendsHome: View {
             }
             if relation.status == .accepted {
                 NavigationLink {
-                    FriendDetailView(profile: relation.profile, stats: social.friendStats[relation.profile.userID])
+                    FriendDetailView(profile: relation.profile)
                 } label: { card }
                 .buttonStyle(.plain)
             } else {
-                card
+                NavigationLink { FriendDetailView(profile: relation.profile) } label: { card }
+                    .buttonStyle(.plain)
             }
         }
     }
@@ -301,7 +303,8 @@ private struct FriendsHome: View {
             InlineEmpty(icon: "person.2", text: L10n.text("Personne ne te suit pour l'instant.", "Nobody follows you yet."))
         }
         ForEach(acceptedFollowers) { relation in
-            PersonCard(profile: relation.profile, subtitle: nil, stats: nil, showStats: false) {
+            NavigationLink { FriendDetailView(profile: relation.profile) } label: {
+            PersonCard(profile: relation.profile, subtitle: sharingSummary(for: relation.profile), stats: nil, showStats: false) {
                 HStack(spacing: 4) {
                     if social.followStatus(of: relation.profile.userID) == nil {
                         Button { Task { await social.follow(relation.profile) } } label: {
@@ -319,7 +322,20 @@ private struct FriendsHome: View {
                     } label: { Image(systemName: "ellipsis").foregroundColor(.secondary).frame(width: 36, height: 36) }
                 }
             }
+            }
+            .buttonStyle(.plain)
         }
+    }
+
+    /// « Tu partages : 3 stats · carte » ou « Rien partagé avec lui ».
+    private func sharingSummary(for profile: SocialProfile) -> String {
+        let grant = social.grant(for: profile.userID)
+        if grant.isEmpty { return L10n.text("Rien partagé avec lui", "Nothing shared with them") }
+        var parts: [String] = []
+        if !grant.stats.isEmpty { parts.append(L10n.text("\(grant.stats.count) stat\(grant.stats.count > 1 ? "s" : "")",
+                                                         "\(grant.stats.count) stat\(grant.stats.count > 1 ? "s" : "")")) }
+        if grant.map { parts.append(L10n.text("carte", "map")) }
+        return L10n.text("Tu partages : ", "You share: ") + parts.joined(separator: " · ")
     }
 
     @ViewBuilder private var requestsList: some View {
@@ -420,7 +436,7 @@ extension StatKey {
 }
 
 /// Une statistique en tuile : emoji de l'app pour Body, Kiss et Preli, symbole sinon.
-private struct StatTile: View {
+struct StatTile: View {
     let key: StatKey
     let value: Double
     /// Mon chiffre, pour comparer (nil : pas de comparaison).
@@ -457,7 +473,7 @@ private struct StatTile: View {
     }
 }
 
-private struct StatTilesGrid: View {
+struct StatTilesGrid: View {
     let stats: SharedStats
     var mine: [StatKey: Double]? = nil
 
@@ -473,7 +489,7 @@ private struct StatTilesGrid: View {
 
 // MARK: - Avatar
 
-private struct FriendAvatar: View {
+struct FriendAvatar: View {
     let profile: SocialProfile?
     var size: CGFloat = 46
 
@@ -497,7 +513,8 @@ private struct ProfileHeader: View {
     let profile: SocialProfile?
     let followers: Int
     let following: Int
-    let sharedCount: Int
+    let sharedWith: Int
+    let mapViewers: Int
     let onEdit: () -> Void
     let onShare: () -> Void
 
@@ -530,6 +547,10 @@ private struct ProfileHeader: View {
                     if let profile, !profile.displayName.isEmpty {
                         Text("@" + profile.username).font(.subheadline).foregroundColor(.secondary)
                     }
+                    if let bio = profile?.bio, !bio.isEmpty {
+                        Text(bio).font(.subheadline).padding(.top, 4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer()
                 Button(action: onEdit) {
@@ -545,16 +566,18 @@ private struct ProfileHeader: View {
 
             Button(action: onShare) {
                 HStack(spacing: 8) {
-                    Image(systemName: "chart.bar.xaxis")
+                    Image(systemName: "person.2.badge.gearshape.fill")
                         .font(.footnote.weight(.semibold))
                         .foregroundColor(.themeAccent)
-                    Text(L10n.text("Statistiques partagées", "Shared statistics"))
+                    Text(L10n.text("Ce que je partage", "What I share"))
                         .font(.footnote.weight(.medium))
                     Text("·").foregroundColor(.secondary)
-                    Text(sharedCount == 0 ? L10n.text("aucune", "none")
-                                          : L10n.text("\(sharedCount) activée\(sharedCount > 1 ? "s" : "")", "\(sharedCount) on"))
+                    Text(sharedWith == 0 ? L10n.text("personne", "nobody")
+                                         : L10n.text("\(sharedWith) ami\(sharedWith > 1 ? "s" : "")",
+                                                     "\(sharedWith) friend\(sharedWith > 1 ? "s" : "")")
+                         + (mapViewers > 0 ? " · " + L10n.text("carte", "map") : ""))
                         .font(.footnote)
-                        .foregroundColor(sharedCount == 0 ? .secondary : .themeAccent)
+                        .foregroundColor(sharedWith == 0 ? .secondary : .themeAccent)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
@@ -590,7 +613,7 @@ private struct PersonCard<Trailing: View>: View {
     /// Aperçu : les trois premières statistiques partagées.
     private var previewKeys: [StatKey] {
         guard let stats else { return [] }
-        return Array(StatKey.allCases.filter { stats[$0] != nil }.prefix(3))
+        return Array(StatKey.allCases.filter { stats[$0] != nil }.prefix(stats.hasMap ? 2 : 3))
     }
 
     var body: some View {
@@ -601,11 +624,20 @@ private struct PersonCard<Trailing: View>: View {
                 if let subtitle { Text(subtitle).font(.footnote).foregroundColor(.secondary) }
                 else if !profile.displayName.isEmpty { Text("@" + profile.username).font(.footnote).foregroundColor(.secondary) }
                 if showStats {
-                    if previewKeys.isEmpty {
-                        Text(L10n.text("Aucune statistique partagée", "No shared statistics"))
+                    if previewKeys.isEmpty && stats?.hasMap != true {
+                        Text(L10n.text("Rien de partagé avec toi", "Nothing shared with you"))
                             .font(.caption).foregroundColor(.secondary)
                     } else if let stats {
                         HStack(spacing: 6) {
+                            if stats.hasMap {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "map.fill").foregroundColor(.themeAccent)
+                                    Text(L10n.text("Carte", "Map")).fontWeight(.semibold)
+                                }
+                                .font(.caption)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.themeAccent.opacity(0.14), in: Capsule())
+                            }
                             ForEach(previewKeys, id: \.self) { key in
                                 HStack(spacing: 3) {
                                     if let emoji = key.emoji { Text(emoji) }
@@ -628,74 +660,7 @@ private struct PersonCard<Trailing: View>: View {
     }
 }
 
-/// Fiche d'un ami : toutes les statistiques qu'il partage avec toi, comparées aux tiennes.
-private struct FriendDetailView: View {
-    @EnvironmentObject private var social: SocialCoordinator
-    @Environment(\.dismiss) private var dismiss
-    let profile: SocialProfile
-    let stats: SharedStats?
-    @State private var showUnfollow = false
-    @State private var moderation = ModerationState()
-
-    private var updatedText: String? {
-        guard let date = stats?.updatedAt else { return nil }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: AppLanguage.current.localeIdentifier)
-        formatter.unitsStyle = .short
-        return L10n.text("Mis à jour \(formatter.localizedString(for: date, relativeTo: Date()))",
-                         "Updated \(formatter.localizedString(for: date, relativeTo: Date()))")
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                FriendAvatar(profile: profile, size: 96).padding(.top, 8)
-                VStack(spacing: 2) {
-                    Text(profile.title).font(.title2.weight(.bold))
-                    Text("@" + profile.username).font(.subheadline).foregroundColor(.secondary)
-                    if social.followsMe(profile.userID) {
-                        Text(L10n.text("Vous vous suivez", "You follow each other"))
-                            .font(.caption.weight(.semibold)).foregroundColor(.themeAccent).padding(.top, 4)
-                    }
-                }
-                if let stats, !stats.isEmpty {
-                    StatTilesGrid(stats: stats, mine: social.currentValues())
-                    if let updatedText {
-                        Text(updatedText).font(.caption).foregroundColor(.secondary)
-                    }
-                } else {
-                    InlineEmpty(icon: "eye.slash", text: L10n.text("Aucune statistique partagée", "No shared statistics"))
-                }
-            }
-            .padding(.horizontal, 16).padding(.bottom, 24)
-            .frame(maxWidth: 640).frame(maxWidth: .infinity)
-        }
-        .background(Color.themeBlack.ignoresSafeArea())
-        .navigationTitle(profile.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button(role: .destructive) { showUnfollow = true } label: {
-                        Label(L10n.text("Ne plus suivre", "Unfollow"), systemImage: "person.fill.xmark")
-                    }
-                    ModerationButtons(profile: profile, state: $moderation)
-                } label: { Image(systemName: "ellipsis.circle") }
-            }
-        }
-        .moderationDialogs($moderation, onBlocked: { dismiss() })
-        .confirmationDialog(L10n.text("Ne plus suivre \(profile.title) ?", "Unfollow \(profile.title)?"),
-                            isPresented: $showUnfollow, titleVisibility: .visible) {
-            Button(L10n.text("Ne plus suivre", "Unfollow"), role: .destructive) {
-                Task { await social.remove(profile); dismiss() }
-            }
-            Button(L10n.text("Annuler", "Cancel"), role: .cancel) {}
-        }
-    }
-}
-
-private struct InlineEmpty: View {
+struct InlineEmpty: View {
     let icon: String
     let text: String
     var body: some View {
@@ -724,6 +689,7 @@ private struct SearchResults: View {
         ForEach(social.results) { profile in
             let status = social.followStatus(of: profile.userID)
             let followsMe = social.followsMe(profile.userID)
+            NavigationLink { FriendDetailView(profile: profile) } label: {
             PersonCard(profile: profile,
                        subtitle: "@\(profile.username)" + (followsMe ? " · " + L10n.text("Te suit", "Follows you") : ""),
                        stats: nil, showStats: false) {
@@ -739,6 +705,8 @@ private struct SearchResults: View {
                     .buttonStyle(.plain)
                 }
             }
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -772,6 +740,7 @@ private struct EditProfileView: View {
     @EnvironmentObject private var social: SocialCoordinator
     @Environment(\.dismiss) private var dismiss
     @State private var displayName = ""
+    @State private var bio = ""
 
     private var initials: String {
         String((social.profile?.title ?? "?").replacingOccurrences(of: "@", with: "").prefix(2)).uppercased()
@@ -791,6 +760,12 @@ private struct EditProfileView: View {
                 }
                 Section {
                     TextField(L10n.text("Nom affiché", "Display name"), text: $displayName)
+                    TextField(L10n.text("Bio", "Bio"), text: $bio, axis: .vertical)
+                        .lineLimit(1...4)
+                        .onChange(of: bio) { _, value in if value.count > 160 { bio = String(value.prefix(160)) } }
+                } footer: {
+                    Text(L10n.text("Ta bio est visible par les personnes avec qui tu as une relation. \(bio.count)/160",
+                                   "Your bio is visible to people you are connected with. \(bio.count)/160"))
                 }
                 if let error = social.errorMessage {
                     Section { Text(error).font(.footnote).foregroundColor(.red) }
@@ -803,76 +778,17 @@ private struct EditProfileView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.text("Enregistrer", "Save")) {
                         Task {
-                            await social.updateDisplayName(displayName)
+                            await social.updateProfileText(displayName: displayName, bio: bio)
                             if social.errorMessage == nil { dismiss() }
                         }
                     }
                     .disabled(social.isBusy)
                 }
             }
-            .onAppear { displayName = social.profile?.displayName ?? "" }
-        }
-        .tint(.themeAccent)
-    }
-}
-
-// MARK: - Statistiques partagées
-
-private struct SharingSettingsView: View {
-    @EnvironmentObject private var social: SocialCoordinator
-    @Environment(\.dismiss) private var dismiss
-
-    private let groups: [(title: String, keys: [StatKey])] = [
-        (L10n.text("Compteurs", "Counters"), [.bodyCount, .kissCount, .preliCount, .totalCount, .peopleCount]),
-        (L10n.text("Rythme", "Pace"), [.yearCount, .monthCount, .perMonth, .bestMonthCount]),
-        (L10n.text("Qualité et fidélité", "Quality and loyalty"), [.avgRating, .repeatPeople, .meetAgainPct, .longestGapDays])
-    ]
-
-    private var preview: SharedStats {
-        SharedStats(values: social.currentValues().filter { social.sharing.enabled.contains($0.key) })
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if preview.isEmpty {
-                        Label(L10n.text("Rien n'est partagé", "Nothing is shared"),
-                              systemImage: "eye.slash")
-                            .font(.subheadline).foregroundColor(.secondary)
-                    } else {
-                        StatTilesGrid(stats: preview)
-                            .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-                    }
-                } header: {
-                    Text(L10n.text("Ce que voient tes abonnés", "What your followers see"))
-                } footer: {
-                    Text(L10n.text("Visible uniquement par tes abonnés acceptés.", "Only visible to followers you accepted."))
-                }
-
-                ForEach(groups, id: \.title) { group in
-                    Section(group.title) {
-                        ForEach(group.keys, id: \.self) { key in
-                            Toggle(isOn: Binding(get: { social.sharing.enabled.contains(key) },
-                                                 set: { social.setSharing(key, $0) })) {
-                                HStack(spacing: 8) {
-                                    if let emoji = key.emoji { Text(emoji).frame(width: 22) }
-                                    else { Image(systemName: key.symbol).foregroundColor(key.tint).frame(width: 22) }
-                                    Text(key.title)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    Button(L10n.text("Tout activer", "Enable all")) { social.setAllSharing(true) }
-                    Button(L10n.text("Tout désactiver", "Disable all"), role: .destructive) { social.setAllSharing(false) }
-                }
+            .onAppear {
+                displayName = social.profile?.displayName ?? ""
+                bio = social.profile?.bio ?? ""
             }
-            .navigationTitle(L10n.text("Statistiques partagées", "Shared statistics"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("OK", "Done")) { dismiss() } } }
         }
         .tint(.themeAccent)
     }

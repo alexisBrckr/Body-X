@@ -105,6 +105,9 @@ final class SessionCoordinator: ObservableObject {
         transition(to: .signedOut)
     }
 
+    /// Compte auquel le journal de cet appareil est rattaché, s'il y en a un.
+    var linkedAccountUID: String? { linkStore.linkedUID() }
+
     /// À appeler uniquement après l'effacement confirmé du journal local
     /// (sauvegarde proposée avant), pour permettre de rattacher un autre compte.
     func unlinkJournalAfterLocalErase() throws {

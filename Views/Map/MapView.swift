@@ -39,6 +39,29 @@ struct EncounterMapView: View {
     @State private var listRowHeight: CGFloat = 72
     @State private var mapDisplayStyle: MapDisplayStyle = .standard
     @State private var selectedTypeFilter: MapTypeFilter = .all
+    @AppStorage("map.pinStyle") private var pinStyleRaw = PinStyle.photo.rawValue
+
+    private var pinStyle: PinStyle { PinStyle(rawValue: pinStyleRaw) ?? .photo }
+
+    /// Ce que montre chaque épingle de la carte.
+    private enum PinStyle: String, CaseIterable, Identifiable {
+        case photo, initials, type
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .photo: return L10n.text("Photos", "Photos")
+            case .initials: return L10n.text("Initiales", "Initials")
+            case .type: return L10n.text("Emoji du type", "Type emoji")
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .photo: return "person.crop.circle.fill"
+            case .initials: return "textformat"
+            case .type: return "flame.fill"
+            }
+        }
+    }
 
     private enum MapDisplayStyle: String, CaseIterable {
         case standard = "standard"
@@ -137,6 +160,7 @@ struct EncounterMapView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
+                .clearsFloatingTabBar()
 
                 // Bottom card
                 if let annotation = selectedAnnotation {
@@ -170,8 +194,27 @@ struct EncounterMapView: View {
     private var mapControls: some View {
         HStack(spacing: 10) {
             filterMenu
+            pinStyleMenu
             mapStyleControl
         }
+    }
+
+    private var pinStyleMenu: some View {
+        Menu {
+            ForEach(PinStyle.allCases) { style in
+                Button { pinStyleRaw = style.rawValue } label: {
+                    Label(style.title, systemImage: pinStyle == style ? "checkmark" : style.symbol)
+                }
+            }
+        } label: {
+            Image(systemName: pinStyle.symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 38, height: 38)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
+        }
+        .foregroundColor(.primary)
+        .accessibilityLabel(L10n.text("Affichage des épingles", "Pin display"))
     }
 
     private var filterMenu: some View {
@@ -245,15 +288,7 @@ struct EncounterMapView: View {
     private func pinView(for annotation: EncounterAnnotation) -> some View {
         let encounter = annotation.latestEncounter
 
-        return AvatarView(
-                initials: encounter.initials,
-                gender: encounter.gender,
-                encounterType: annotation.encounters.count == 1 ? encounter.primaryType : nil,
-                photoDataBase64: encounter.photoDataBase64,
-                customEmoji: encounter.customEmoji,
-                customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
-                size: 36
-            )
+        return pinFace(for: annotation, encounter: encounter)
         .overlay(alignment: .topTrailing) {
             if annotation.encounters.count > 1 {
                 Text("\(annotation.encounters.count)")
@@ -267,6 +302,30 @@ struct EncounterMapView: View {
         .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
         .scaleEffect(selectedPinID == annotation.id ? 1.2 : 1.0)
         .animation(.spring(response: 0.3), value: selectedPinID)
+    }
+
+    @ViewBuilder
+    private func pinFace(for annotation: EncounterAnnotation, encounter: Encounter) -> some View {
+        switch pinStyle {
+        case .photo:
+            AvatarView(
+                initials: encounter.initials,
+                gender: encounter.gender,
+                encounterType: annotation.encounters.count == 1 ? encounter.primaryType : nil,
+                photoDataBase64: encounter.photoDataBase64,
+                customEmoji: encounter.customEmoji,
+                customEmojiBackgroundHex: encounter.customEmojiBackgroundHex,
+                size: 36
+            )
+        case .initials:
+            AvatarView(initials: encounter.initials, gender: encounter.gender, size: 36)
+        case .type:
+            Text(encounter.primaryType.emoji)
+                .font(.system(size: 18))
+                .frame(width: 36, height: 36)
+                .background(Color.themeSurface, in: Circle())
+                .overlay(Circle().stroke(Color.themeSilver.opacity(0.35), lineWidth: 1))
+        }
     }
 
     // MARK: - Bottom Card

@@ -85,6 +85,13 @@ final class SyncCoordinator: ObservableObject {
 
     // MARK: Actions
 
+    /// Oublie seulement l'état de synchro d'un compte (sa clé et ses données serveur restent intactes).
+    /// À utiliser quand le journal local de ce compte est retiré de l'appareil : s'il revient, il repart
+    /// d'un état vierge au lieu de prendre le journal vide pour des suppressions à envoyer au serveur.
+    func resetSyncState(uid: String) {
+        stateStore.remove(uid: uid)
+    }
+
     /// Oublie la clé et l'état de synchro de cet appareil (après suppression du compte).
     func forget(uid: String) {
         keyStore.remove(for: uid)

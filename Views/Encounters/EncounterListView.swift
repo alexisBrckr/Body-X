@@ -16,25 +16,19 @@ struct EncounterListView: View {
     }
 
     private var brandTitle: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             Text("BODY")
-                .font(.system(size: 23, weight: .black, design: .rounded))
-                .tracking(1.2)
+                .font(.system(size: 22, weight: .black, design: .rounded))
+                .tracking(1.6)
                 .foregroundColor(.primary)
-
-            Text("X")
-                .font(.system(size: 17, weight: .black, design: .rounded))
-                .foregroundColor(.white)
-                .frame(width: 29, height: 29)
-                .background(listAccentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            BodyXMark(size: 34)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Body X")
     }
 
     private var listAccentColor: Color {
-        theme == "light" ? .themePink : .themeViolet
+        theme == "light" ? .themeAccent : .themeViolet
     }
 
     var body: some View {

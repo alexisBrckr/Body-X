@@ -178,7 +178,7 @@ extension Color {
         UIColor { _ in
             switch AppTheme.current {
             case .light:
-                return UIColor(red: 0.96, green: 0.96, blue: 0.98, alpha: 1)
+                return UIColor(red: 0.945, green: 0.941, blue: 0.967, alpha: 1)
             case .sombre:
                 return UIColor(red: 0.05, green: 0.05, blue: 0.07, alpha: 1)
             case .dark:
@@ -202,7 +202,7 @@ extension Color {
         UIColor { _ in
             switch AppTheme.current {
             case .light:
-                return UIColor(red: 0.32, green: 0.33, blue: 0.38, alpha: 1)
+                return UIColor(red: 0.36, green: 0.35, blue: 0.46, alpha: 1)
             case .sombre:
                 return UIColor(red: 0.78, green: 0.79, blue: 0.83, alpha: 1)
             case .dark:
@@ -216,7 +216,7 @@ extension Color {
         UIColor { _ in
             switch AppTheme.current {
             case .light:
-                return UIColor(red: 0.96, green: 0.38, blue: 0.63, alpha: 1)
+                return UIColor(red: 0.50, green: 0.26, blue: 0.92, alpha: 1)
             case .sombre:
                 return UIColor(red: 0.58, green: 0.41, blue: 0.95, alpha: 1)
             case .dark:
@@ -244,4 +244,49 @@ extension Color {
         default: return Color(red: 0.90, green: 0.32, blue: 0.11)
         }
     }
+}
+
+// MARK: - Identité de marque
+
+/// Le X du logo de Body X (image officielle détourée, fond transparent : net sur tous les thèmes).
+struct BodyXMark: View {
+    var size: CGFloat = 28
+
+    var body: some View {
+        Image("BodyXMark")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Contrôles flottants sur iPad
+
+/// Sur iPad (iOS 18+), la barre d'onglets flotte en haut de l'écran. Quand une vue cache sa barre de
+/// navigation et dessine ses contrôles par-dessus une carte plein écran, on les décale pour qu'ils
+/// ne passent pas dessous. Aucun effet sur iPhone ni quand la zone sûre contient déjà la barre.
+private struct TabBarClearance: ViewModifier {
+    @State private var inset: CGFloat = 200
+
+    private var extra: CGFloat {
+        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return 0 }
+        return max(0, 72 - inset)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, extra)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { inset = proxy.safeAreaInsets.top }
+                        .onChange(of: proxy.safeAreaInsets.top) { _, value in inset = value }
+                }
+            )
+    }
+}
+
+extension View {
+    func clearsFloatingTabBar() -> some View { modifier(TabBarClearance()) }
 }

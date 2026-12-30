@@ -50,3 +50,23 @@ struct RatingMigrationTests {
         #expect(drafts[1].name == "Sarah")
     }
 }
+
+@Suite("Relecture tolérante d'une ancienne rencontre")
+struct LegacyEncounterDecodingTests {
+    @Test("Une rencontre sans les champs récents (lieu précis, critères, flags) se relit avec les valeurs par défaut")
+    func missingRecentFields() throws {
+        let json = #"{"id":"22222222-2222-2222-2222-222222222222","firstName":"Test","date":0}"#
+        let e = try JSONDecoder().decode(Encounter.self, from: Data(json.utf8))
+        #expect(e.firstName == "Test")
+        #expect(e.precisePlace == "")
+        #expect(e.tags.isEmpty && e.greenFlags.isEmpty && e.redFlags.isEmpty)
+        #expect(e.type == .body)
+        #expect(e.rating == 0)
+    }
+
+    @Test("Un journal sans identifiant ou sans prénom reste refusé")
+    func mandatoryFields() {
+        let noName = #"{"id":"22222222-2222-2222-2222-222222222222","date":0}"#
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Encounter.self, from: Data(noName.utf8)) }
+    }
+}

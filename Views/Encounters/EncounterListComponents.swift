@@ -218,7 +218,7 @@ struct StatPillView: View {
     let label: String
 
     private var tint: Color {
-        theme == "light" ? .themePink : .themeViolet
+        theme == "light" ? .themeAccent : .themeViolet
     }
 
     private var surface: Color {

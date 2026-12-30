@@ -449,6 +449,30 @@ class EncounterViewModel: ObservableObject {
         }
     }
 
+    /// Vide le journal local pour passer à un autre compte. Renvoie `true` seulement si le journal
+    /// est réellement vide et enregistré ; sinon rien n'est considéré comme effacé.
+    func eraseJournalForAccountSwitch() -> Bool {
+        guard !loadingState.preventsWrites else { return false }
+        searchQuery = ""
+        selectedYear = "Tous"
+        sortOption = .none
+        let previousEncounters = encounters
+        let previousPersons = persons
+        let previousMetadata = storageMetadata
+        encounters = []
+        persons = []
+        do {
+            try persist()
+            return true
+        } catch {
+            encounters = previousEncounters
+            persons = previousPersons
+            storageMetadata = previousMetadata
+            setStorageFailure(error)
+            return false
+        }
+    }
+
     func replaceAll(with importedEncounters: [Encounter], persons importedPersons: [Person]? = nil) throws {
         guard !loadingState.preventsWrites else { throw DataMigrationError.decoding }
         _ = try migrationManager.createManualRecoveryBackup()

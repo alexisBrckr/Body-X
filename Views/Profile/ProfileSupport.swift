@@ -15,6 +15,53 @@ struct BodyXTransferFile: Codable {
     let encounters: [Encounter]
 }
 
+extension BodyXTransferFile {
+    /// Clés du profil local (mêmes clés que les `@AppStorage` de ProfileView).
+    static let profileDefaultsKeys = [
+        "profile.firstName", "profile.birthDate", "profile.gender", "profile.city", "profile.bio",
+        "profile.imageBase64", "profile.customEmoji", "profile.customEmojiBgHex"
+    ]
+
+    /// Fichier de transfert complet de l'appareil (profil lu dans les réglages locaux).
+    static func current(persons: [Person], encounters: [Encounter], defaults: UserDefaults = .standard) -> BodyXTransferFile {
+        let birth = defaults.object(forKey: "profile.birthDate") as? Double
+            ?? Date().addingTimeInterval(-25 * 365.25 * 24 * 60 * 60).timeIntervalSince1970
+        return BodyXTransferFile(
+            version: 2,
+            createdAt: Date(),
+            profile: BodyXTransferProfile(
+                firstName: defaults.string(forKey: "profile.firstName") ?? "",
+                birthDateTimestamp: birth,
+                gender: defaults.string(forKey: "profile.gender") ?? "Non précisé",
+                city: defaults.string(forKey: "profile.city") ?? "",
+                bio: defaults.string(forKey: "profile.bio") ?? "",
+                imageBase64: defaults.string(forKey: "profile.imageBase64") ?? "",
+                customEmoji: defaults.string(forKey: "profile.customEmoji") ?? "",
+                customEmojiBgHex: defaults.string(forKey: "profile.customEmojiBgHex") ?? "#C084FC",
+                languageRaw: defaults.string(forKey: "settings.language") ?? AppLanguage.french.rawValue,
+                theme: defaults.string(forKey: "settings.theme") ?? "sombre"
+            ),
+            persons: persons,
+            encounters: encounters.map { encounter in
+                var normalized = encounter
+                normalized.type = encounter.primaryType
+                normalized.types = encounter.encounterTypes
+                return normalized
+            }
+        )
+    }
+
+    /// Écrit le fichier dans le dossier temporaire (supprimé après le partage) et renvoie son URL.
+    func writeTemporaryBackup(timestamp: String) throws -> URL {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(self)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BodyX-Backup-\(timestamp).json")
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        return url
+    }
+}
+
 struct BodyXTransferProfile: Codable {
     let firstName: String
     let birthDateTimestamp: Double
@@ -301,6 +348,8 @@ private struct PrivacyPolicyText: View {
 
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let activityItems: [Any]
+    /// `true` seulement si l'utilisateur a réellement terminé une action (enregistrer, envoyer…).
+    var onCompletion: ((Bool) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(
@@ -309,8 +358,10 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
         )
         // L'export est en clair : on le supprime dès que le partage est terminé ou annulé.
         let urls = activityItems.compactMap { $0 as? URL }
-        controller.completionWithItemsHandler = { _, _, _, _ in
+        let onCompletion = onCompletion
+        controller.completionWithItemsHandler = { _, completed, _, _ in
             urls.forEach { try? FileManager.default.removeItem(at: $0) }
+            onCompletion?(completed)
         }
         return controller
     }

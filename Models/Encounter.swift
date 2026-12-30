@@ -156,3 +156,40 @@ struct Encounter: Identifiable, Codable {
     }
 
 }
+
+// MARK: - Relecture tolérante des anciens journaux
+
+extension Encounter {
+    /// Les champs ajoutés au fil des versions (lieu précis, critères, flags…) peuvent manquer dans un journal
+    /// enregistré par une ancienne version : on les relit avec leur valeur par défaut au lieu de refuser
+    /// tout le journal. Seuls l'identifiant, le prénom et la date restent obligatoires.
+    /// Défini ici (et non dans le type) pour conserver l'initialiseur membre à membre ; l'encodage ne change pas.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        personId = try c.decodeIfPresent(UUID.self, forKey: .personId)
+        firstName = try c.decode(String.self, forKey: .firstName)
+        age = try c.decodeIfPresent(Int.self, forKey: .age)
+        date = try c.decode(Date.self, forKey: .date)
+        gender = try c.decodeIfPresent(Gender.self, forKey: .gender)
+        context = try c.decodeIfPresent(EncounterContext.self, forKey: .context)
+        city = try c.decodeIfPresent(String.self, forKey: .city) ?? ""
+        rating = try c.decodeIfPresent(Double.self, forKey: .rating) ?? 0
+        criteria = try c.decodeIfPresent([String: Double].self, forKey: .criteria)
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        pinOnMap = try c.decodeIfPresent(Bool.self, forKey: .pinOnMap) ?? false
+        precisePlace = try c.decodeIfPresent(String.self, forKey: .precisePlace) ?? ""
+        outcome = try c.decodeIfPresent(EncounterOutcome.self, forKey: .outcome)
+        wouldMeetAgain = try c.decodeIfPresent(Bool.self, forKey: .wouldMeetAgain) ?? false
+        type = try c.contains(.type) ? c.decodeIfPresent(EncounterType.self, forKey: .type) : .body
+        types = try c.decodeIfPresent([EncounterType].self, forKey: .types)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        greenFlags = try c.decodeIfPresent([String].self, forKey: .greenFlags) ?? []
+        redFlags = try c.decodeIfPresent([String].self, forKey: .redFlags) ?? []
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        photoDataBase64 = try c.decodeIfPresent(String.self, forKey: .photoDataBase64) ?? ""
+        customEmoji = try c.decodeIfPresent(String.self, forKey: .customEmoji) ?? ""
+        customEmojiBackgroundHex = try c.decodeIfPresent(String.self, forKey: .customEmojiBackgroundHex) ?? "#C084FC"
+    }
+}
